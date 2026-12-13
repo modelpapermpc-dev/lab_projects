@@ -178,3 +178,104 @@ test('Dashboard stats compute lessons, tasks, average quiz score, and streak', (
   assert.equal(stats.studyStreakDays, 3);
   assert.equal(getInitials('Aarav Mehta'), 'AM');
 });
+
+import {
+  analyzeEnglishComposition,
+  computeBinarySearchTrace,
+  computeMatrix2x2,
+  computeQuadraticAndTangent,
+  countPracticedLabDomains,
+  formatLocalDateIso,
+  runSafePythonSubset,
+} from './calculations';
+
+test('countPracticedLabDomains counts up to all 7 subject & electronics lab domains', () => {
+  assert.equal(countPracticedLabDomains(['physics-ohms-law', 'physics-pendulum', 'chemistry-ph-scale']), 2);
+  assert.equal(
+    countPracticedLabDomains([
+      'math-quadratic',
+      'physics-ohms-law',
+      'chemistry-titration',
+      'biology-microscope',
+      'cs-python',
+      'electronics-led',
+      'english-precis',
+      'electronics-resistor',
+    ]),
+    7
+  );
+});
+
+test('Quadratic and tangent calculations solve roots, discriminant, and derivative slope', () => {
+  const res = computeQuadraticAndTangent(1, -5, 6, 3);
+  assert.equal(res.delta, 1);
+  assert.deepEqual(res.roots, [2, 3]);
+  assert.equal(res.vertexX, 2.5);
+  assert.equal(res.yAtTangent, 0);
+  assert.equal(res.slopeAtTangent, 1);
+});
+
+test('Matrix 2x2 computes determinant and inverse cleanly', () => {
+  const inv = computeMatrix2x2(2, 1, 1, 1);
+  assert.equal(inv.det, 1);
+  assert.equal(inv.invertible, true);
+  assert.deepEqual(inv.inverse, { a: 1, b: -1, c: -1, d: 2 });
+
+  const singular = computeMatrix2x2(2, 4, 1, 2);
+  assert.equal(singular.det, 0);
+  assert.equal(singular.invertible, false);
+  assert.equal(singular.inverse, null);
+});
+
+test('Binary search trace finds target faster than linear scan', () => {
+  const arr = [4, 11, 18, 25, 34, 42, 57, 68, 79, 91];
+  const trace = computeBinarySearchTrace(arr, 79);
+  assert.equal(trace.foundIndex, 8);
+  assert.ok(trace.binarySteps < trace.linearSteps);
+});
+
+test('English composition analyzer checks 1/3 precis compression and passive voice', () => {
+  const src = 'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen.';
+  const out = analyzeEnglishComposition(src, 'The summary was written by students concisely.');
+  assert.equal(out.sourceWords, 15);
+  assert.equal(out.targetMaxWords, 5);
+  assert.equal(out.withinOneThird, false);
+  assert.equal(out.passiveMatches.length, 1);
+});
+
+test('runSafePythonSubset handles multi-arg print, range(start, stop), augmented assignment, and if/else', () => {
+  const code = `total = 0\nfor i in range(1, 5):\n  total += i\nprint("Sum =", total)\nif total == 10:\n  print("Exact")`;
+  const out = runSafePythonSubset(code);
+  assert.deepEqual(out, ['Sum = 10', 'Exact']);
+});
+
+test('formatLocalDateIso outputs YYYY-MM-DD for given local Date', () => {
+  const d = new Date(2026, 11, 12, 22, 53, 0);
+  assert.equal(formatLocalDateIso(d), '2026-12-12');
+});
+
+test('Fresh user starts with 0 streak, 0 completed lessons, 0% quiz average, and streak builds cleanly', () => {
+  const emptyStats = computeDashboardStats([], [], [], [], '2026-12-12');
+  assert.equal(emptyStats.studyStreakDays, 0);
+  assert.equal(emptyStats.completedLessons, 0);
+  assert.equal(emptyStats.averageQuizScore, 0);
+  assert.equal(emptyStats.totalStudyMinutes, 0);
+
+  const todayOnly = computeDashboardStats(
+    [],
+    [],
+    [],
+    [{ date: '2026-12-12', minutesStudied: 15, lessonsCompleted: 1, labsRun: 0, quizzesTaken: 0 }],
+    '2026-12-12'
+  );
+  assert.equal(todayOnly.studyStreakDays, 1);
+
+  const brokenStreak = computeDashboardStats(
+    [],
+    [],
+    [],
+    [{ date: '2026-12-10', minutesStudied: 30, lessonsCompleted: 1, labsRun: 0, quizzesTaken: 0 }],
+    '2026-12-12'
+  );
+  assert.equal(brokenStreak.studyStreakDays, 0);
+});

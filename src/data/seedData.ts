@@ -1,4 +1,5 @@
 import type { EdunovaState, QuizQuestion, StudyNote, StudyTask, SubjectItem } from '../types';
+import { formatLocalDateIso } from '../utils/calculations';
 
 export const MOTIVATIONAL_QUOTES: Array<{ quote: string; author: string }> = [
   {
@@ -24,13 +25,13 @@ export const MOTIVATIONAL_QUOTES: Array<{ quote: string; author: string }> = [
 ];
 
 export function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return formatLocalDateIso(new Date());
 }
 
 function getRelativeIso(offsetDays: number): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+  return formatLocalDateIso(d);
 }
 
 export const INITIAL_SUBJECTS: SubjectItem[] = [
@@ -64,7 +65,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
             keyFormulas: ['A⁻¹ = adj(A) / det(A)', 'x = Δ₁/Δ, y = Δ₂/Δ, z = Δ₃/Δ'],
             practicePrompt: 'When does a 3×3 system AX = B fail to have a unique inverse solution?',
             practiceAnswer: 'When det(A) = 0 (singular matrix), A⁻¹ does not exist.',
-            completed: true,
+            completed: false,
           },
           {
             id: 'math-t2',
@@ -102,7 +103,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
             keyFormulas: ['x = (-b ± √(b² - 4ac)) / (2a)', 'Δ = b² - 4ac', 'Extreme value = (4ac - b²)/(4a)'],
             practicePrompt: 'Determine the nature of the roots for 2x² - 4x + 2 = 0.',
             practiceAnswer: 'Δ = (-4)² - 4(2)(2) = 0, giving one repeated real root x = 1.',
-            completed: true,
+            completed: false,
           },
         ],
       },
@@ -113,7 +114,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
     name: 'Physics',
     code: 'TSBIE PHY I & II',
     description: 'Telangana Inter 1st & 2nd Year: Oscillations, Mechanics, Ray Optics, and Current Electricity.',
-    accentHex: '#4f46e5',
+    accentHex: '#0ea5e9',
     revisionChecklist: [
       'Practice Inter 1st Year Simple Harmonic Motion & Work-Energy numericals',
       'Review Inter 2nd Year Ray Optics Snell’s Law and Total Internal Reflection',
@@ -160,7 +161,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
             keyFormulas: ['V = I × R', 'P = V × I = I²R', 'R_series = R₁ + R₂'],
             practicePrompt: 'A 9 V supply drives a 450 Ω resistor. Calculate current in mA.',
             practiceAnswer: 'I = 9 / 450 = 0.02 A = 20 mA.',
-            completed: true,
+            completed: false,
           },
           {
             id: 'phy-t3',
@@ -212,7 +213,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
             keyFormulas: ['pH = -log₁₀[H⁺]', 'pH + pOH = 14 (25 °C)', 'n = M × V(L)'],
             practicePrompt: 'What is the pH of a 0.001 M HCl aqueous solution?',
             practiceAnswer: '[H⁺] = 10⁻³ M, so pH = -log₁₀(10⁻³) = 3.00.',
-            completed: true,
+            completed: false,
           },
         ],
       },
@@ -322,7 +323,7 @@ export const INITIAL_SUBJECTS: SubjectItem[] = [
             keyFormulas: ['Binary Search steps ≤ ⌈log₂(n)⌉'],
             practicePrompt: 'How many comparisons does binary search take at most on 1,024 sorted items?',
             practiceAnswer: '2¹⁰ = 1,024, so at most 10 comparisons.',
-            completed: true,
+            completed: false,
           },
         ],
       },
@@ -444,7 +445,7 @@ export const INITIAL_TASKS: StudyTask[] = [
     dueTime: '18:00',
     estimatedMinutes: 35,
     priority: 'normal',
-    completed: true,
+    completed: false,
     reminderEnabled: false,
   },
 ];
@@ -671,39 +672,10 @@ export function createInitialState(): EdunovaState {
     },
     subjects: INITIAL_SUBJECTS,
     notes: INITIAL_NOTES,
-    quizHistory: [
-      {
-        id: 'attempt-seed-1',
-        subject: 'Physics',
-        difficulty: 'beginner',
-        score: 2,
-        total: 2,
-        percentage: 100,
-        durationSeconds: 48,
-        completedAt: getRelativeIso(-2) + 'T18:10:00Z',
-      },
-      {
-        id: 'attempt-seed-2',
-        subject: 'Chemistry',
-        difficulty: 'intermediate',
-        score: 3,
-        total: 4,
-        percentage: 75,
-        durationSeconds: 95,
-        completedAt: getRelativeIso(-1) + 'T17:20:00Z',
-      },
-    ],
+    quizHistory: [],
     tasks: INITIAL_TASKS,
-    activityLog: [
-      { date: getRelativeIso(-6), minutesStudied: 35, lessonsCompleted: 1, labsRun: 0, quizzesTaken: 0 },
-      { date: getRelativeIso(-5), minutesStudied: 50, lessonsCompleted: 1, labsRun: 1, quizzesTaken: 0 },
-      { date: getRelativeIso(-4), minutesStudied: 40, lessonsCompleted: 0, labsRun: 1, quizzesTaken: 0 },
-      { date: getRelativeIso(-3), minutesStudied: 65, lessonsCompleted: 1, labsRun: 1, quizzesTaken: 0 },
-      { date: getRelativeIso(-2), minutesStudied: 55, lessonsCompleted: 1, labsRun: 0, quizzesTaken: 1 },
-      { date: getRelativeIso(-1), minutesStudied: 70, lessonsCompleted: 0, labsRun: 1, quizzesTaken: 1 },
-      { date: getRelativeIso(0), minutesStudied: 25, lessonsCompleted: 0, labsRun: 1, quizzesTaken: 0 },
-    ],
-    labsCompletedIds: ['physics-ohms-law', 'chemistry-ph-scale'],
+    activityLog: [],
+    labsCompletedIds: [],
     tutorHistory: [
       {
         id: 'tutor-welcome',

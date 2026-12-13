@@ -103,6 +103,60 @@ const KNOWLEDGE_BASE: DemoTopicEntry[] = [
     revision:
       '1. What is the time complexity of binary search on a sorted list?\n2. Why do functions use parameters and return values?\n3. What happens if a recursive function lacks a base case?\n(Answers: 1. O(log n); 2. Reusability and modularity; 3. Infinite recursion / stack overflow.)',
   },
+  {
+    keywords: ['pendulum', 'shm', 'oscillation', 'refraction', 'snell', 'optics', 'prism', 'light'],
+    title: 'Oscillations & Ray Optics (Inter Physics)',
+    beginner:
+      'A simple pendulum swings back and forth at a steady rhythm controlled only by its string length and gravity. In optics, light bends when moving between air, water, or glass—this bending is called refraction.',
+    intermediate:
+      "A simple pendulum undergoes SHM for small angles with T = 2π√(L/g). In Ray Optics, Snell's Law relates refractive indices and angles: n₁ sin θ₁ = n₂ sin θ₂. When light goes from denser to rarer medium above the critical angle sin θ_c = n₂/n₁, Total Internal Reflection occurs.",
+    advanced:
+      'For finite angular amplitudes θ₀, the exact pendulum period expands via elliptic integrals T ≈ T₀(1 + θ₀²/16). Optical interfaces conserve tangential wavevector k_∥, yielding Snell’s Law and Fresnel reflection amplitudes with evanescent decay beyond θ_c.',
+    steps:
+      'Step 1: Identify L and g for pendulum T = 2π√(L/g), or n₁, n₂, θ₁ for optics.\nStep 2: Compute sin θ₂ = (n₁/n₂) sin θ₁.\nStep 3: If (n₁/n₂) sin θ₁ > 1, conclude Total Internal Reflection.',
+    examples:
+      'Example 1: On Earth (g = 9.81 m/s²), a 1.0 m pendulum has T = 2.006 s.\nExample 2: Glass (1.50) to air (1.00) has critical angle θ_c = arcsin(1/1.5) ≈ 41.8°.',
+    summary:
+      '• Pendulum period depends on √(L/g), not mass\n• Snell’s Law: n₁ sin θ₁ = n₂ sin θ₂\n• Total Internal Reflection occurs when θ₁ > θ_c in denser-to-rarer travel',
+    revision:
+      '1. Why does quadrupling pendulum length double its period?\n2. What is the critical angle from glass (1.5) to air (1.0)?\n(Answers: 1. T is proportional to √L; 2. ~41.8°.)',
+  },
+  {
+    keywords: ['led', 'resistor', 'diode', 'electronics', 'band', 'parallel', 'series'],
+    title: 'Electronics: LEDs & Resistor Networks',
+    beginner:
+      'An LED lights up when current flows forward above its turn-on voltage (~2 V for red), and a series resistor limits that current so the LED does not burn out.',
+    intermediate:
+      "Use R = (V_supply - V_forward) / I_target to size an LED current-limiting resistor. In series networks R_eq = R₁ + R₂; in parallel networks 1/R_eq = 1/R₁ + 1/R₂.",
+    advanced:
+      'Ideal diode drop models piecewise linear conduction above V_f. Thermal power across the limiting resistor P_R = (V_s - V_f)² / R must remain within package wattage ratings (typically 0.25 W).',
+    steps:
+      'Step 1: Subtract LED forward voltage V_f from supply voltage V_s.\nStep 2: Divide by desired LED current (e.g., 0.020 A for 20 mA).\nStep 3: Choose the nearest standard resistor value ≥ calculated R.',
+    examples:
+      'Example: Driving a 2.0 V red LED at 15 mA from a 5 V USB supply needs R = (5 - 2)/0.015 = 200 Ω (next standard 220 Ω).',
+    summary:
+      '• LED limiting resistor: R = (V_s - V_f) / I\n• Safe standard current: 10–20 mA\n• Resistor 4-band code: (Band1 × 10 + Band2) × Multiplier',
+    revision:
+      '1. What happens if an LED runs without a series resistor at 9 V?\n2. Decode Brown-Black-Red resistor.\n(Answers: 1. Overcurrent damages the LED; 2. 10 × 100 = 1,000 Ω = 1 kΩ.)',
+  },
+  {
+    keywords: ['english', 'voice', 'grammar', 'essay', 'thesis', 'precis', 'rhetoric'],
+    title: 'English Grammar & Academic Writing',
+    beginner:
+      'In active voice, the doer of the action comes first ("Karthik solved the sum"). A good essay paragraph opens with a clear point, backs it up with an example, and explains why it matters.',
+    intermediate:
+      'Use Claim + Evidence + Reasoning (CER) to structure Inter English answers cleanly. Prefer active voice for clarity, and condense passages to ~1/3 length in precis writing while preserving central meaning.',
+    advanced:
+      'Effective analytical prose balances rhetorical appeals—Logos (evidence & logic), Ethos (credibility), and Pathos (resonance)—with varied sentence cadence and precise transitional cohesion.',
+    steps:
+      'Step 1: State your clear thesis claim in 1 sentence.\nStep 2: Support it with concrete textual or factual evidence.\nStep 3: Explain the reasoning connecting evidence back to your claim.',
+    examples:
+      'Active vs Passive: "The titration was performed by Meera" → "Meera performed the titration."',
+    summary:
+      '• Active voice keeps writing crisp and direct\n• CER framework: Claim + Evidence + Reasoning\n• Precis writing retains key ideas in ~33% of original word count',
+    revision:
+      '1. Convert "The quiz was finished by Aarav" to active voice.\n2. Which appeal uses data and logic?\n(Answers: 1. Aarav finished the quiz; 2. Logos.)',
+  },
 ];
 
 export function generateDemoTutorReply(

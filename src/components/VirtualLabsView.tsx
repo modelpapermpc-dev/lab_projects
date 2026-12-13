@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Atom,
+  BookText,
+  Calculator,
   CheckCircle2,
   Code2,
   Cpu,
   FlaskConical,
   Microscope,
+  Pause,
   Play,
   RotateCcw,
   Sliders,
@@ -14,29 +16,40 @@ import {
 } from 'lucide-react';
 import {
   computeAcidBaseNeutralization,
+  computeBinarySearchTrace,
   computeLedCircuit,
   computeOhmsLaw,
   computePendulumMetrics,
   computeResistorSeriesParallel,
   computeSnellRefraction,
+  countPracticedLabDomains,
   getPHIndicatorColor,
+  runSafePythonSubset,
 } from '../utils/calculations';
+import { loadLabPreferences, saveLabPreferences } from '../utils/storage';
+import { EnglishLab } from './labs/EnglishLab';
+import { MathLab } from './labs/MathLab';
 
-export type LabDomain = 'physics' | 'chemistry' | 'biology' | 'cs' | 'electronics';
+export type LabDomain = 'math' | 'physics' | 'chemistry' | 'biology' | 'cs' | 'electronics' | 'english';
 
 interface VirtualLabsViewProps {
   initialDomain?: LabDomain;
   completedLabIds: string[];
+  onDomainChange?: (domain: LabDomain) => void;
   onRecordLabRun: (labId: string, label: string) => void;
 }
 
 const LAB_DOMAINS: Array<{ id: LabDomain; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'math', label: 'Mathematics Lab', icon: Calculator },
   { id: 'physics', label: 'Physics Lab', icon: Zap },
   { id: 'chemistry', label: 'Chemistry Lab', icon: FlaskConical },
   { id: 'biology', label: 'Biology Lab', icon: Microscope },
   { id: 'cs', label: 'Computer Science', icon: Code2 },
   { id: 'electronics', label: 'Electronics Lab', icon: Cpu },
+  { id: 'english', label: 'English Studio', icon: BookText },
 ];
+
+const BINARY_SEARCH_ARRAY = [4, 9, 14, 21, 27, 34, 42, 55, 63, 78, 89];
 
 const BAND_COLORS = [
   { name: 'Black', digit: 0, mult: 1, hex: '#1e293b' },
@@ -49,109 +62,19 @@ const BAND_COLORS = [
   { name: 'Violet', digit: 7, mult: 10000000, hex: '#7c3aed' },
 ];
 
-function runSafePythonSubset(source: string): string[] {
-  const output: string[] = [];
-  const env: Record<string, unknown> = {};
-  const lines = source.split('\n');
+const TOLERANCE_HEX: Record<string, string> = {
+  '±5% (Gold)': '#ca8a04',
+  '±10% (Silver)': '#94a3b8',
+  '±1% (Brown)': '#78350f',
+};
 
-  const evalExpr = (expr: string, localScope: Record<string, unknown>): unknown => {
-    const trimmed = expr.trim();
-    if (/^["'].*["']$/.test(trimmed)) return trimmed.slice(1, -1);
-    if (trimmed.startsWith('f"') || trimmed.startsWith("f'")) {
-      const inner = trimmed.slice(2, -1);
-      return inner.replace(/\{([^}]+)\}/g, (_, k) => String(evalExpr(k, localScope)));
-    }
-    const listComp = trimmed.match(/^\[(.+?)\s+for\s+(\w+)\s+in\s+range\(([^)]+)\)(?:\s+if\s+(.+))?\]$/);
-    if (listComp) {
-      const [, bodyExpr, varName, rangeArg, condExpr] = listComp;
-      const limit = Number(evalExpr(rangeArg, localScope));
-      const arr: unknown[] = [];
-      for (let i = 0; i < Math.min(limit, 50); i += 1) {
-        const nextScope = { ...localScope, [varName]: i };
-        if (!condExpr || Boolean(evalExpr(condExpr, nextScope))) {
-          arr.push(evalExpr(bodyExpr, nextScope));
-        }
-      }
-      return arr;
-    }
-
-    const keys = Object.keys(localScope);
-    const values = Object.values(localScope);
-    const jsExpr = trimmed
-      .replace(/\*\*/g, '**')
-      .replace(/\band\b/g, '&&')
-      .replace(/\bor\b/g, '||')
-      .replace(/\bnot\b/g, '!')
-      .replace(/\bTrue\b/g, 'true')
-      .replace(/\bFalse\b/g, 'false');
-
-    const fn = new Function(...keys, 'len', 'sum', 'range', `"use strict"; return (${jsExpr});`);
-    return fn(
-      ...values,
-      (x: unknown[]) => (Array.isArray(x) ? x.length : String(x).length),
-      (x: number[]) => x.reduce((a, b) => a + b, 0),
-      (n: number) => Array.from({ length: Math.min(n, 50) }, (_, idx) => idx)
-    );
-  };
-
-  let idx = 0;
-  while (idx < lines.length) {
-    const raw = lines[idx];
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) {
-      idx += 1;
-      continue;
-    }
-
-    if (line.startsWith('for ')) {
-      const match = line.match(/^for\s+(\w+)\s+in\s+range\(([^)]+)\):$/);
-      if (!match) {
-        output.push(`Syntax hint on line ${idx + 1}: use "for i in range(n):"`);
-        idx += 1;
-        continue;
-      }
-      const [, loopVar, rangeExpr] = match;
-      const block: string[] = [];
-      idx += 1;
-      while (idx < lines.length && (lines[idx].startsWith('  ') || lines[idx].startsWith('\t') || !lines[idx].trim())) {
-        if (lines[idx].trim()) block.push(lines[idx].trim());
-        idx += 1;
-      }
-      const count = Math.min(30, Number(evalExpr(rangeExpr, env)) || 0);
-      for (let k = 0; k < count; k += 1) {
-        env[loopVar] = k;
-        for (const bLine of block) {
-          if (bLine.startsWith('print(') && bLine.endsWith(')')) {
-            const val = evalExpr(bLine.slice(6, -1), env);
-            output.push(Array.isArray(val) ? `[${val.join(', ')}]` : String(val));
-          } else if (bLine.includes('=') && !bLine.includes('==')) {
-            const eq = bLine.indexOf('=');
-            const name = bLine.slice(0, eq).trim();
-            const rhs = bLine.slice(eq + 1).trim();
-            env[name] = evalExpr(rhs, env);
-          }
-        }
-      }
-      continue;
-    }
-
-    if (line.startsWith('print(') && line.endsWith(')')) {
-      const inner = line.slice(6, -1);
-      const val = evalExpr(inner, env);
-      output.push(Array.isArray(val) ? `[${val.join(', ')}]` : String(val));
-    } else if (line.includes('=') && !line.includes('==')) {
-      const eq = line.indexOf('=');
-      const name = line.slice(0, eq).trim();
-      const rhs = line.slice(eq + 1).trim();
-      env[name] = evalExpr(rhs, env);
-    }
-    idx += 1;
-  }
-
-  return output.length > 0 ? output : ['Program finished with no output. Add print(...) to inspect values.'];
-}
-
-export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, onRecordLabRun }: VirtualLabsViewProps) {
+export function VirtualLabsView({
+  initialDomain = 'physics',
+  completedLabIds,
+  onDomainChange,
+  onRecordLabRun,
+}: VirtualLabsViewProps) {
+  const [savedPrefs] = useState(() => loadLabPreferences());
   const [domain, setDomain] = useState<LabDomain>(initialDomain);
 
   useEffect(() => {
@@ -159,76 +82,205 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
   }, [initialDomain]);
 
   // Physics sub-experiments
-  const [physicsExp, setPhysicsExp] = useState<'ohms' | 'pendulum' | 'optics'>('ohms');
+  const [physicsExp, setPhysicsExp] = useState<'ohms' | 'pendulum' | 'optics'>(() => savedPrefs.physicsExp ?? 'ohms');
   const [ohmsRunning, setOhmsRunning] = useState(true);
-  const [voltage, setVoltage] = useState(12);
-  const [resistance, setResistance] = useState(100);
+  const [voltage, setVoltage] = useState(() => savedPrefs.voltage ?? 12);
+  const [resistance, setResistance] = useState(() => savedPrefs.resistance ?? 100);
 
   const [pendulumRunning, setPendulumRunning] = useState(true);
-  const [pendulumLength, setPendulumLength] = useState(1.0);
-  const [pendulumGravity, setPendulumGravity] = useState(9.81);
-  const [pendulumAngle, setPendulumAngle] = useState(12);
+  const [pendulumLength, setPendulumLength] = useState(() => savedPrefs.pendulumLength ?? 1.0);
+  const [pendulumGravity, setPendulumGravity] = useState(() => savedPrefs.pendulumGravity ?? 9.81);
+  const [pendulumAngle, setPendulumAngle] = useState(() => savedPrefs.pendulumAngle ?? 12);
   const [pendulumSwingDeg, setPendulumSwingDeg] = useState(0);
   const animRef = useRef<number | null>(null);
 
-  const [incidentAngle, setIncidentAngle] = useState(35);
-  const [mediumN1, setMediumN1] = useState(1.0);
-  const [mediumN2, setMediumN2] = useState(1.5);
+  const [incidentAngle, setIncidentAngle] = useState(() => savedPrefs.incidentAngle ?? 35);
+  const [mediumN1, setMediumN1] = useState(() => savedPrefs.mediumN1 ?? 1.0);
+  const [mediumN2, setMediumN2] = useState(() => savedPrefs.mediumN2 ?? 1.5);
 
   // Chemistry sub-experiments
-  const [chemExp, setChemExp] = useState<'titration' | 'ph' | 'reactions'>('titration');
-  const [acidMl, setAcidMl] = useState(50);
-  const [baseMl, setBaseMl] = useState(40);
-  const [acidMolarity, setAcidMolarity] = useState(0.1);
-  const [baseMolarity, setBaseMolarity] = useState(0.1);
+  const [chemExp, setChemExp] = useState<'titration' | 'ph' | 'reactions'>(() => savedPrefs.chemExp ?? 'titration');
+  const [acidMl, setAcidMl] = useState(() => savedPrefs.acidMl ?? 50);
+  const [baseMl, setBaseMl] = useState(() => savedPrefs.baseMl ?? 40);
+  const [acidMolarity, setAcidMolarity] = useState(() => savedPrefs.acidMolarity ?? 0.1);
+  const [baseMolarity, setBaseMolarity] = useState(() => savedPrefs.baseMolarity ?? 0.1);
   const [titrationActive, setTitrationActive] = useState(true);
-  const [selectedPHValue, setSelectedPHValue] = useState(7.0);
+  const [selectedPHValue, setSelectedPHValue] = useState(() => savedPrefs.selectedPHValue ?? 7.0);
   const [selectedReaction, setSelectedReaction] = useState<'neutralization' | 'effervescence' | 'precipitation'>(
-    'neutralization'
+    () => savedPrefs.selectedReaction ?? 'neutralization'
   );
   const [reactionStarted, setReactionStarted] = useState(false);
 
   // Biology sub-experiments
-  const [bioExp, setBioExp] = useState<'microscope' | 'cell' | 'anatomy'>('microscope');
-  const [specimen, setSpecimen] = useState<'onion' | 'cheek' | 'stomata' | 'blood'>('onion');
-  const [objectivePower, setObjectivePower] = useState<4 | 10 | 40 | 100>(40);
-  const [fineFocus, setFineFocus] = useState(82);
-  const [lightIntensity, setLightIntensity] = useState(85);
+  const [bioExp, setBioExp] = useState<'microscope' | 'cell' | 'anatomy'>(() => savedPrefs.bioExp ?? 'microscope');
+  const [specimen, setSpecimen] = useState<'onion' | 'cheek' | 'stomata' | 'blood'>(() => savedPrefs.specimen ?? 'onion');
+  const [objectivePower, setObjectivePower] = useState<4 | 10 | 40 | 100>(() => savedPrefs.objectivePower ?? 40);
+  const [fineFocus, setFineFocus] = useState(() => savedPrefs.fineFocus ?? 82);
+  const [lightIntensity, setLightIntensity] = useState(() => savedPrefs.lightIntensity ?? 85);
   const [selectedOrganelle, setSelectedOrganelle] = useState<
     'nucleus' | 'mitochondria' | 'chloroplast' | 'vacuole' | 'membrane'
-  >('nucleus');
-  const [selectedOrgan, setSelectedOrgan] = useState<'heart' | 'lungs' | 'brain' | 'stomach'>('heart');
-  const [heartRateBpm, setHeartRateBpm] = useState(72);
+  >(() => savedPrefs.selectedOrganelle ?? 'nucleus');
+  const [selectedOrgan, setSelectedOrgan] = useState<'heart' | 'lungs' | 'brain' | 'stomach'>(
+    () => savedPrefs.selectedOrgan ?? 'heart'
+  );
+  const [heartRateBpm, setHeartRateBpm] = useState(() => savedPrefs.heartRateBpm ?? 72);
+
+  // Mathematics sub-experiments
+  const [mathExp, setMathExp] = useState<'quadratic' | 'matrix'>(() => savedPrefs.mathExp ?? 'quadratic');
+  const [quadA, setQuadA] = useState(() => savedPrefs.quadA ?? 1);
+  const [quadB, setQuadB] = useState(() => savedPrefs.quadB ?? -2);
+  const [quadC, setQuadC] = useState(() => savedPrefs.quadC ?? -3);
+  const [tangentX, setTangentX] = useState(() => savedPrefs.tangentX ?? 1.5);
+  const [matA, setMatA] = useState(() => savedPrefs.matA ?? 2);
+  const [matB, setMatB] = useState(() => savedPrefs.matB ?? 0.5);
+  const [matC, setMatC] = useState(() => savedPrefs.matC ?? 0.5);
+  const [matD, setMatD] = useState(() => savedPrefs.matD ?? 1.5);
 
   // Computer Science sub-experiments
-  const [csExp, setCsExp] = useState<'html' | 'python'>('html');
-  const [htmlCode, setHtmlCode] = useState(
-    `<style>\n  body { font-family: sans-serif; padding: 20px; background: #f8fafc; }\n  .card { background: white; border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px; }\n  h2 { color: #0f172a; margin-top: 0; }\n  button { background: #2563eb; color: white; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; }\n</style>\n<div class="card">\n  <h2>TSBIE CS HTML Lab</h2>\n  <p>Edit this code and click Run Preview to test changes live.</p>\n  <button onclick="document.getElementById('msg').textContent = 'Interactive JS works!'">Test Button</button>\n  <p id="msg" style="color:#4f46e5;font-weight:600;"></p>\n</div>`
-  );
-  const [renderedHtml, setRenderedHtml] = useState(htmlCode);
+  const [csExp, setCsExp] = useState<'html' | 'python' | 'algorithm'>(() => savedPrefs.csExp ?? 'html');
+  const defaultHtml = `<style>\n  body { font-family: sans-serif; padding: 20px; background: #f8fafc; }\n  .card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; }\n  h2 { color: #0f172a; margin-top: 0; }\n  button { background: #2563eb; color: white; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; }\n</style>\n<div class="card">\n  <h2>TSBIE CS HTML Lab</h2>\n  <p>Edit this code and click Run Preview to test changes live.</p>\n  <button onclick="document.getElementById('msg').textContent = 'Interactive JS works!'">Test Button</button>\n  <p id="msg" style="color:#0284c7;font-weight:600;"></p>\n</div>`;
+  const [htmlCode, setHtmlCode] = useState(() => savedPrefs.htmlCode ?? defaultHtml);
+  const [renderedHtml, setRenderedHtml] = useState(() => savedPrefs.htmlCode ?? defaultHtml);
 
-  const [pythonCode, setPythonCode] = useState(
-    `# Python Inter 1st Year Lab: Ohm's Law & Squares\nvoltage = 12\nresistance = 240\ncurrent_ma = (voltage / resistance) * 1000\nprint(f"Current = {current_ma} mA")\n\nfor i in range(5):\n  print(i * i)`
+  const defaultPython = `# Python Inter 1st Year Lab: Ohm's Law & Squares\nvoltage = 12\nresistance = 240\ncurrent_ma = (voltage / resistance) * 1000\nprint("Current =", round(current_ma, 1), "mA")\n\nfor i in range(5):\n  print(i * i)`;
+  const [pythonCode, setPythonCode] = useState(() => savedPrefs.pythonCode ?? defaultPython);
+  const [pythonOutput, setPythonOutput] = useState<string[]>(() =>
+    runSafePythonSubset(savedPrefs.pythonCode ?? defaultPython)
   );
-  const [pythonOutput, setPythonOutput] = useState<string[]>(() => runSafePythonSubset(
-    `voltage = 12\nresistance = 240\ncurrent_ma = (voltage / resistance) * 1000\nprint(f"Current = {current_ma} mA")\nfor i in range(5):\n  print(i * i)`
-  ));
+  const [searchTarget, setSearchTarget] = useState(() => savedPrefs.searchTarget ?? 42);
+  const [searchStepIdx, setSearchStepIdx] = useState(0);
+
+  // English Studio sub-experiments
+  const [englishExp, setEnglishExp] = useState<'voice' | 'precis'>(() => savedPrefs.englishExp ?? 'voice');
+  const [precisText, setPrecisText] = useState(
+    () =>
+      savedPrefs.precisText ??
+      'Virtual labs help remote students connect theory to real causes safely, while daily quizzes and notes solidify exam mastery.'
+  );
 
   // Electronics sub-experiments
-  const [elecExp, setElecExp] = useState<'led' | 'resistor' | 'network'>('led');
-  const [ledSupplyV, setLedSupplyV] = useState(5);
-  const [ledForwardV, setLedForwardV] = useState(2.0);
-  const [ledResistorOhms, setLedResistorOhms] = useState(220);
+  const [elecExp, setElecExp] = useState<'led' | 'resistor' | 'network'>(() => savedPrefs.elecExp ?? 'led');
+  const [ledSupplyV, setLedSupplyV] = useState(() => savedPrefs.ledSupplyV ?? 5);
+  const [ledForwardV, setLedForwardV] = useState(() => savedPrefs.ledForwardV ?? 2.0);
+  const [ledResistorOhms, setLedResistorOhms] = useState(() => savedPrefs.ledResistorOhms ?? 220);
 
-  const [band1, setBand1] = useState(1); // Brown
-  const [band2, setBand2] = useState(0); // Black
-  const [bandMult, setBandMult] = useState(2); // Red (x100 => 1k)
-  const [tolerance, setTolerance] = useState('±5% (Gold)');
+  const [band1, setBand1] = useState(() => savedPrefs.band1 ?? 1); // Brown
+  const [band2, setBand2] = useState(() => savedPrefs.band2 ?? 0); // Black
+  const [bandMult, setBandMult] = useState(() => savedPrefs.bandMult ?? 2); // Red (x100 => 1k)
+  const [tolerance, setTolerance] = useState(() => savedPrefs.tolerance ?? '±5% (Gold)');
 
-  const [networkMode, setNetworkMode] = useState<'series' | 'parallel'>('series');
-  const [r1Val, setR1Val] = useState(100);
-  const [r2Val, setR2Val] = useState(220);
-  const [netSupplyV, setNetSupplyV] = useState(9);
+  const [networkMode, setNetworkMode] = useState<'series' | 'parallel'>(() => savedPrefs.networkMode ?? 'series');
+  const [r1Val, setR1Val] = useState(() => savedPrefs.r1Val ?? 100);
+  const [r2Val, setR2Val] = useState(() => savedPrefs.r2Val ?? 220);
+  const [netSupplyV, setNetSupplyV] = useState(() => savedPrefs.netSupplyV ?? 9);
+
+  useEffect(() => {
+    saveLabPreferences({
+      mathExp,
+      quadA,
+      quadB,
+      quadC,
+      tangentX,
+      matA,
+      matB,
+      matC,
+      matD,
+      physicsExp,
+      voltage,
+      resistance,
+      pendulumLength,
+      pendulumGravity,
+      pendulumAngle,
+      incidentAngle,
+      mediumN1,
+      mediumN2,
+      chemExp,
+      acidMl,
+      baseMl,
+      acidMolarity,
+      baseMolarity,
+      selectedPHValue,
+      selectedReaction,
+      bioExp,
+      specimen,
+      objectivePower,
+      fineFocus,
+      lightIntensity,
+      selectedOrganelle,
+      selectedOrgan,
+      heartRateBpm,
+      csExp,
+      htmlCode,
+      pythonCode,
+      searchTarget,
+      elecExp,
+      ledSupplyV,
+      ledForwardV,
+      ledResistorOhms,
+      band1,
+      band2,
+      bandMult,
+      tolerance,
+      networkMode,
+      r1Val,
+      r2Val,
+      netSupplyV,
+      englishExp,
+      precisText,
+    });
+  }, [
+    mathExp,
+    quadA,
+    quadB,
+    quadC,
+    tangentX,
+    matA,
+    matB,
+    matC,
+    matD,
+    physicsExp,
+    voltage,
+    resistance,
+    pendulumLength,
+    pendulumGravity,
+    pendulumAngle,
+    incidentAngle,
+    mediumN1,
+    mediumN2,
+    chemExp,
+    acidMl,
+    baseMl,
+    acidMolarity,
+    baseMolarity,
+    selectedPHValue,
+    selectedReaction,
+    bioExp,
+    specimen,
+    objectivePower,
+    fineFocus,
+    lightIntensity,
+    selectedOrganelle,
+    selectedOrgan,
+    heartRateBpm,
+    csExp,
+    htmlCode,
+    pythonCode,
+    searchTarget,
+    elecExp,
+    ledSupplyV,
+    ledForwardV,
+    ledResistorOhms,
+    band1,
+    band2,
+    bandMult,
+    tolerance,
+    networkMode,
+    r1Val,
+    r2Val,
+    netSupplyV,
+    englishExp,
+    precisText,
+  ]);
 
   // Pendulum animation loop
   useEffect(() => {
@@ -283,26 +335,60 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
   const focusBlurPx = Math.abs(85 - fineFocus) * 0.14;
   const totalMagnification = 10 * objectivePower;
 
+  const searchTrace = useMemo(
+    () => computeBinarySearchTrace(BINARY_SEARCH_ARRAY, searchTarget),
+    [searchTarget]
+  );
+
+  const titrationCurvePoints = useMemo(() => {
+    const pts: string[] = [];
+    for (let ml = 0; ml <= 100; ml += 5) {
+      const res = computeAcidBaseNeutralization(acidMl, acidMolarity, ml, baseMolarity);
+      const x = 22 + (ml / 100) * 196;
+      const y = 122 - (res.pH / 14) * 104;
+      pts.push(`${ml === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+    }
+    return pts.join(' ');
+  }, [acidMl, acidMolarity, baseMolarity]);
+
+  const pendulumEnergy = useMemo(() => {
+    const maxAngleRad = (Math.max(1, pendulumAngle) * Math.PI) / 180;
+    const curAngleRad = (pendulumSwingDeg * Math.PI) / 180;
+    const maxHeightRatio = 1 - Math.cos(maxAngleRad);
+    const curHeightRatio = 1 - Math.cos(curAngleRad);
+    const pePct = maxHeightRatio > 0 ? Math.min(100, Math.max(0, Math.round((curHeightRatio / maxHeightRatio) * 100))) : 0;
+    const kePct = 100 - pePct;
+    return { pePct, kePct };
+  }, [pendulumAngle, pendulumSwingDeg]);
+
+  const practicedLabsCount = useMemo(() => countPracticedLabDomains(completedLabIds), [completedLabIds]);
+
+  const ledActiveHex = useMemo(() => {
+    if (ledForwardV <= 2.05) return '#ef4444';
+    if (ledForwardV <= 2.5) return '#22c55e';
+    return '#38bdf8';
+  }, [ledForwardV]);
+
   return (
     <div className="space-y-6">
       {/* Header + Honest Simulation Disclaimer */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1426]">Virtual Science &amp; Coding Laboratories</h1>
+          <h1 className="text-2xl font-bold text-slate-950">Virtual Subject &amp; Science Laboratories</h1>
           <p className="text-sm text-slate-600 mt-1">
-            Virtual Simulation — Not a Real Laboratory Experiment. Adjust apparatus controls to observe physical
-            calculations immediately.
+            Virtual Simulation — Not a Real Laboratory Experiment. Explore Mathematics, Physics, Chemistry, Biology,
+            Coding, Electronics, and English interactively.
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-600 shrink-0">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span className="font-mono tabular-nums font-semibold text-[#0b1426]">{completedLabIds.length} / 5</span>
+          <span className="font-mono tabular-nums font-semibold text-slate-950">{practicedLabsCount} / 7</span>
           <span>labs practiced</span>
         </div>
       </div>
 
-      {/* 5 Lab Domain Tabs */}
+      {/* 7 Lab Domain Tabs */}
       <div role="tablist" aria-label="Laboratory domains" className="flex flex-wrap gap-2">
         {LAB_DOMAINS.map((tab) => {
           const Icon = tab.icon;
@@ -313,11 +399,14 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setDomain(tab.id)}
+              onClick={() => {
+                setDomain(tab.id);
+                onDomainChange?.(tab.id);
+              }}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 active
-                  ? 'bg-[#0b1426] text-white shadow-sm'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:border-blue-400 hover:text-[#0b1426]'
+                  ? 'bg-[#070d1f] text-white shadow-sm'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:border-blue-400 hover:text-slate-950'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -326,6 +415,31 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
           );
         })}
       </div>
+
+      {/* MATHEMATICS LAB */}
+      {domain === 'math' && (
+        <MathLab
+          mathExp={mathExp}
+          setMathExp={setMathExp}
+          quadA={quadA}
+          setQuadA={setQuadA}
+          quadB={quadB}
+          setQuadB={setQuadB}
+          quadC={quadC}
+          setQuadC={setQuadC}
+          tangentX={tangentX}
+          setTangentX={setTangentX}
+          matA={matA}
+          setMatA={setMatA}
+          matB={matB}
+          setMatB={setMatB}
+          matC={matC}
+          setMatC={setMatC}
+          matD={matD}
+          setMatD={setMatD}
+          onRecordLabRun={onRecordLabRun}
+        />
+      )}
 
       {/* PHYSICS LAB */}
       {domain === 'physics' && (
@@ -341,7 +455,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 type="button"
                 onClick={() => setPhysicsExp(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  physicsExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-[#0b1426]'
+                  physicsExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 {item.label}
@@ -352,23 +466,27 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
           {physicsExp === 'ohms' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Interactive Stage */}
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6 flex flex-col justify-between">
-                <div className="flex items-center justify-between gap-4 mb-4">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6 flex flex-col justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div>
                     <h2 className="text-lg font-bold">Ohm’s Law DC Circuit Bench</h2>
-                    <p className="text-xs text-slate-400">Formula: V = I × R · Power: P = V × I</p>
+                    <p className="text-xs text-sky-200/75">Formula: V = I × R · Power: P = V × I</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        setOhmsRunning(true);
-                        onRecordLabRun('physics-ohms-law', "Physics: Ohm's Law");
+                        if (ohmsRunning) {
+                          setOhmsRunning(false);
+                        } else {
+                          setOhmsRunning(true);
+                          onRecordLabRun('physics-ohms-law', "Physics: Ohm's Law");
+                        }
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-500 rounded-lg cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>Start Experiment</span>
+                      {ohmsRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{ohmsRunning ? 'Pause Circuit' : 'Start Experiment'}</span>
                     </button>
                     <button
                       type="button"
@@ -377,7 +495,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                         setResistance(100);
                         setOhmsRunning(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#13203b] hover:bg-[#1e3056] rounded-lg cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reset</span>
@@ -385,85 +503,118 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </div>
                 </div>
 
-                {/* Circuit SVG */}
-                <div className="bg-[#060b18] border border-slate-800 rounded-xl p-4 my-2">
-                  <svg viewBox="0 0 420 220" className="w-full h-52" role="img" aria-label="Ohm's Law circuit diagram">
-                    {/* Circuit Wire Loop */}
-                    <rect
-                      x="55"
-                      y="40"
-                      width="310"
-                      height="140"
-                      rx="16"
-                      fill="none"
-                      stroke={ohmsRunning ? '#3b82f6' : '#475569'}
-                      strokeWidth="4"
-                    />
-                    {/* Battery */}
-                    <rect x="35" y="85" width="40" height="50" rx="6" fill="#0f172a" stroke="#60a5fa" strokeWidth="2" />
-                    <text x="55" y="114" textAnchor="middle" fill="#93c5fd" fontSize="12" fontFamily="monospace">
-                      {voltage}V
-                    </text>
+                {/* Circuit SVG + Live I-V Characteristic Plot */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 my-2">
+                  <div className="sm:col-span-7 bg-[#040814] border border-blue-950/70 rounded-xl p-3 flex items-center">
+                    <svg viewBox="0 0 420 220" className="w-full h-48" role="img" aria-label="Ohm's Law circuit diagram">
+                      <rect
+                        x="55"
+                        y="40"
+                        width="310"
+                        height="140"
+                        rx="16"
+                        fill="none"
+                        stroke={ohmsRunning ? '#38bdf8' : '#475569'}
+                        strokeWidth="4"
+                      />
+                      <rect x="35" y="85" width="40" height="50" rx="6" fill="#0b1426" stroke="#60a5fa" strokeWidth="2" />
+                      <text x="55" y="114" textAnchor="middle" fill="#bae6fd" fontSize="12" fontFamily="monospace">
+                        {voltage}V
+                      </text>
 
-                    {/* Resistor */}
-                    <rect x="165" y="24" width="90" height="32" rx="6" fill="#1e293b" stroke="#818cf8" strokeWidth="2" />
-                    <text x="210" y="44" textAnchor="middle" fill="#e2e8f0" fontSize="12" fontFamily="monospace">
-                      {resistance} Ω
-                    </text>
+                      <rect x="165" y="24" width="90" height="32" rx="6" fill="#13203b" stroke="#f59e0b" strokeWidth="2" />
+                      <text x="210" y="44" textAnchor="middle" fill="#fef3c7" fontSize="12" fontFamily="monospace">
+                        {resistance} Ω
+                      </text>
 
-                    {/* Ammeter */}
-                    <circle cx="365" cy="110" r="24" fill="#0f172a" stroke="#34d399" strokeWidth="2.5" />
-                    <text x="365" y="106" textAnchor="middle" fill="#6ee7b7" fontSize="10" fontFamily="monospace">
-                      I
-                    </text>
-                    <text x="365" y="120" textAnchor="middle" fill="#ffffff" fontSize="10" fontFamily="monospace">
-                      {ohmsResult.currentMilliAmps}mA
-                    </text>
+                      <circle cx="365" cy="110" r="24" fill="#0b1426" stroke={ohmsRunning ? '#34d399' : '#64748b'} strokeWidth="2.5" />
+                      <text x="365" y="106" textAnchor="middle" fill={ohmsRunning ? '#6ee7b7' : '#94a3b8'} fontSize="10" fontFamily="monospace">
+                        I
+                      </text>
+                      <text x="365" y="120" textAnchor="middle" fill="#ffffff" fontSize="10" fontFamily="monospace">
+                        {ohmsRunning ? `${ohmsResult.currentMilliAmps}mA` : '0.0mA'}
+                      </text>
 
-                    {/* Current flow indicator */}
-                    <text x="210" y="168" textAnchor="middle" fill="#94a3b8" fontSize="11" fontFamily="sans-serif">
-                      {ohmsRunning ? `Conventional Current: ${ohmsResult.currentAmps} A` : 'Circuit Paused'}
-                    </text>
-                  </svg>
+                      <text x="210" y="168" textAnchor="middle" fill="#cbd5e1" fontSize="11" fontFamily="sans-serif">
+                        {ohmsRunning ? `Conventional Current: ${ohmsResult.currentAmps} A` : 'Circuit Switch Open (Paused)'}
+                      </text>
+                    </svg>
+                  </div>
+
+                  {/* Live I-V Curve */}
+                  <div className="sm:col-span-5 bg-[#040814] border border-blue-950/70 rounded-xl p-3 flex flex-col justify-between">
+                    <p className="text-[11px] font-mono text-sky-300">Live I–V Slope (1/R)</p>
+                    <svg viewBox="0 0 180 140" className="w-full h-36" aria-label="Voltage versus Current linear plot">
+                      <line x1="26" y1="14" x2="26" y2="116" stroke="#475569" strokeWidth="1.5" />
+                      <line x1="26" y1="116" x2="168" y2="116" stroke="#475569" strokeWidth="1.5" />
+                      {(() => {
+                        const maxMa = Math.max(240, ohmsResult.currentMilliAmps);
+                        const endMa = (24 / Math.max(1, resistance)) * 1000;
+                        const endY = Math.max(18, 116 - Math.min(1, endMa / maxMa) * 94);
+                        const ptX = 26 + (voltage / 24) * 134;
+                        const ptY = Math.max(18, 116 - Math.min(1, (ohmsRunning ? ohmsResult.currentMilliAmps : 0) / maxMa) * 94);
+                        return (
+                          <>
+                            <line x1="26" y1="116" x2="160" y2={endY} stroke="#38bdf8" strokeWidth="2.5" />
+                            <circle cx={ptX} cy={ptY} r="4.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
+                          </>
+                        );
+                      })()}
+                      <text x="95" y="132" textAnchor="middle" fill="#94a3b8" fontSize="10" fontFamily="monospace">
+                        0–24 V
+                      </text>
+                    </svg>
+                  </div>
                 </div>
 
                 {/* Live Result Readouts */}
                 <div className="grid grid-cols-3 gap-3 mt-4">
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Current (I)</p>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Current (I)</p>
                     <p className="text-lg font-bold font-mono tabular-nums text-emerald-400" data-testid="ohms-current">
-                      {ohmsResult.currentMilliAmps} mA
+                      {ohmsRunning ? ohmsResult.currentMilliAmps : '0.0'} mA
                     </p>
-                    <p className="text-[11px] font-mono text-slate-400">{ohmsResult.currentAmps} A</p>
-                  </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Power (P)</p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-blue-300">
-                      {ohmsResult.powerWatts} W
+                    <p className="text-[11px] font-mono text-sky-200/60">
+                      {ohmsRunning ? `${ohmsResult.currentAmps} A` : 'Switch open'}
                     </p>
-                    <p className="text-[11px] font-mono text-slate-400">P = V × I</p>
                   </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Resistance (R)</p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-indigo-300">
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Power (P)</p>
+                    <p className="text-lg font-bold font-mono tabular-nums text-sky-300">
+                      {ohmsRunning ? ohmsResult.powerWatts : '0.00'} W
+                    </p>
+                    <p className="text-[11px] font-mono text-sky-200/60">P = V × I</p>
+                  </div>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Resistance (R)</p>
+                    <p className="text-lg font-bold font-mono tabular-nums text-amber-300">
                       {resistance} Ω
                     </p>
-                    <p className="text-[11px] font-mono text-slate-400">Ohmic load</p>
+                    <p className="text-[11px] font-mono text-sky-200/60">Ohmic load</p>
                   </div>
                 </div>
               </div>
 
               {/* Control & Observation Deck */}
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#0b1426]">
-                  <Sliders className="w-4 h-4 text-blue-600" />
-                  <span>Apparatus Controls</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-950">
+                    <Sliders className="w-4 h-4 text-blue-600" />
+                    <span>Apparatus Controls</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRecordLabRun('physics-ohms-law', "Physics: Ohm's Law")}
+                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Log Observation
+                  </button>
                 </div>
 
                 <div>
                   <label htmlFor="ohms-voltage" className="flex justify-between text-sm font-medium text-slate-700 mb-1.5">
                     <span>Supply Voltage (V)</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#0b1426]">{voltage} V</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-950">{voltage} V</span>
                   </label>
                   <input
                     id="ohms-voltage"
@@ -480,7 +631,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 <div>
                   <label htmlFor="ohms-resistance" className="flex justify-between text-sm font-medium text-slate-700 mb-1.5">
                     <span>Circuit Resistance (R)</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#0b1426]">{resistance} Ω</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-950">{resistance} Ω</span>
                   </label>
                   <input
                     id="ohms-resistance"
@@ -490,29 +641,35 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     step={10}
                     value={resistance}
                     onChange={(e) => setResistance(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-sky-600"
                   />
                 </div>
 
                 <div className="border-t border-slate-100 pt-4 space-y-3 text-xs text-slate-600 leading-relaxed">
                   <div>
-                    <p className="font-semibold text-[#0b1426]">Objective</p>
+                    <p className="font-semibold text-slate-950">Objective</p>
                     <p>Verify that current I varies directly with voltage V and inversely with resistance R.</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#0b1426]">Instructions</p>
-                    <p>1. Set Voltage to 12 V and Resistance to 100 Ω. 2. Double Voltage to 24 V and observe current double.</p>
+                    <p className="font-semibold text-slate-950">Instructions</p>
+                    <p>1. Set Voltage to 12 V and Resistance to 100 Ω. 2. Double Voltage to 24 V and observe current double on the I–V curve.</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#0b1426]">Live Observation</p>
+                    <p className="font-semibold text-slate-950">Live Observation</p>
                     <p>
-                      At {voltage} V across {resistance} Ω, current is{' '}
-                      <strong className="text-[#0b1426] font-mono">{ohmsResult.currentMilliAmps} mA</strong> and thermal power is{' '}
-                      <strong className="text-[#0b1426] font-mono">{ohmsResult.powerWatts} W</strong>.
+                      {ohmsRunning ? (
+                        <>
+                          At {voltage} V across {resistance} Ω, current is{' '}
+                          <strong className="text-slate-950 font-mono">{ohmsResult.currentMilliAmps} mA</strong> and thermal power is{' '}
+                          <strong className="text-slate-950 font-mono">{ohmsResult.powerWatts} W</strong>.
+                        </>
+                      ) : (
+                        'Circuit switch is open. Click Start Experiment to close the loop and measure current.'
+                      )}
                     </p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#0b1426]">Conclusion</p>
+                    <p className="font-semibold text-slate-950">Conclusion</p>
                     <p>V / I remains constant for a fixed ohmic resistor, confirming Ohm’s Law.</p>
                   </div>
                 </div>
@@ -522,11 +679,11 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
           {physicsExp === 'pendulum' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6 flex flex-col justify-between">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-4 mb-4">
                   <div>
                     <h2 className="text-lg font-bold">Simple Pendulum Harmonic Motion</h2>
-                    <p className="text-xs text-slate-400">Formula: T = 2π √(L / g)</p>
+                    <p className="text-xs text-sky-200/75">Formula: T = 2π √(L / g) · Mechanical Energy Conservation</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -547,16 +704,16 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                         setPendulumAngle(12);
                         setPendulumRunning(true);
                       }}
-                      className="px-3 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
+                      className="px-3 py-2 text-xs font-medium bg-[#13203b] hover:bg-[#1e3056] rounded-lg cursor-pointer"
                     >
                       Reset
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-[#060b18] border border-slate-800 rounded-xl p-4 flex justify-center">
-                  <svg viewBox="0 0 320 220" className="w-full max-w-sm h-52" role="img" aria-label="Animated simple pendulum">
-                    <line x1="60" y1="20" x2="260" y2="20" stroke="#475569" strokeWidth="4" strokeLinecap="round" />
+                <div className="bg-[#040814] border border-blue-950/70 rounded-xl p-4 flex flex-col items-center gap-3">
+                  <svg viewBox="0 0 320 220" className="w-full max-w-sm h-48" role="img" aria-label="Animated simple pendulum">
+                    <line x1="60" y1="20" x2="260" y2="20" stroke="#64748b" strokeWidth="4" strokeLinecap="round" />
                     <line x1="160" y1="20" x2="160" y2="195" stroke="#1e293b" strokeDasharray="4 4" strokeWidth="1.5" />
                     {(() => {
                       const rad = (pendulumSwingDeg * Math.PI) / 180;
@@ -565,30 +722,52 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       const bobY = 20 + pxLen * Math.cos(rad);
                       return (
                         <>
-                          <line x1="160" y1="20" x2={bobX} y2={bobY} stroke="#93c5fd" strokeWidth="2.5" />
-                          <circle cx={bobX} cy={bobY} r="14" fill="#3b82f6" stroke="#bfdbfe" strokeWidth="2" />
+                          <line x1="160" y1="20" x2={bobX} y2={bobY} stroke="#7dd3fc" strokeWidth="2.5" />
+                          <circle cx={bobX} cy={bobY} r="14" fill="#2563eb" stroke="#bae6fd" strokeWidth="2" />
                         </>
                       );
                     })()}
                   </svg>
+
+                  {/* Live KE vs PE Exchange Bars */}
+                  <div className="w-full grid grid-cols-2 gap-3 text-[11px] font-mono">
+                    <div>
+                      <div className="flex justify-between text-emerald-300 mb-1">
+                        <span>Kinetic Energy (KE)</span>
+                        <span>{pendulumEnergy.kePct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-emerald-400 transition-all duration-75" style={{ width: `${pendulumEnergy.kePct}%` }} />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-amber-300 mb-1">
+                        <span>Potential Energy (PE)</span>
+                        <span>{pendulumEnergy.pePct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-amber-400 transition-all duration-75" style={{ width: `${pendulumEnergy.pePct}%` }} />
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 mt-4">
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Time Period (T)</p>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Time Period (T)</p>
                     <p className="text-lg font-bold font-mono tabular-nums text-emerald-400">
                       {pendulumResult.periodSeconds} s
                     </p>
                   </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Frequency (f)</p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-blue-300">
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Frequency (f)</p>
+                    <p className="text-lg font-bold font-mono tabular-nums text-sky-300">
                       {pendulumResult.frequencyHz} Hz
                     </p>
                   </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Max Speed</p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-indigo-300">
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Max Speed</p>
+                    <p className="text-lg font-bold font-mono tabular-nums text-amber-300">
                       {pendulumResult.maxVelocityMs} m/s
                     </p>
                   </div>
@@ -596,7 +775,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
               </div>
 
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-                <h3 className="text-sm font-semibold text-[#0b1426]">Pendulum Parameters</h3>
+                <h3 className="text-sm font-semibold text-slate-950">Pendulum Parameters</h3>
                 <div>
                   <label htmlFor="pendulum-len" className="flex justify-between text-sm font-medium text-slate-700 mb-1.5">
                     <span>String Length (L)</span>
@@ -626,7 +805,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     step={1}
                     value={pendulumAngle}
                     onChange={(e) => setPendulumAngle(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-sky-600"
                   />
                 </div>
                 <div>
@@ -646,8 +825,8 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </select>
                 </div>
                 <div className="border-t border-slate-100 pt-4 text-xs text-slate-600 space-y-2">
-                  <p><strong className="text-[#0b1426]">Observation:</strong> Longer string lengths increase time period T, whereas stronger gravity reduces T.</p>
-                  <p><strong className="text-[#0b1426]">Conclusion:</strong> Period depends on √(L/g) and is independent of bob mass.</p>
+                  <p><strong className="text-slate-950">Observation:</strong> Kinetic energy peaks at the bottom equilibrium while potential energy peaks at maximum swing.</p>
+                  <p><strong className="text-slate-950">Conclusion:</strong> Period depends on √(L/g) and is independent of bob mass.</p>
                 </div>
               </div>
             </div>
@@ -655,11 +834,11 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
           {physicsExp === 'optics' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6">
                 <div className="flex items-center justify-between gap-4 mb-4">
                   <div>
                     <h2 className="text-lg font-bold">Reflection &amp; Snell’s Law Refraction</h2>
-                    <p className="text-xs text-slate-400">n₁ sin θ₁ = n₂ sin θ₂</p>
+                    <p className="text-xs text-sky-200/75">n₁ sin θ₁ = n₂ sin θ₂</p>
                   </div>
                   <button
                     type="button"
@@ -670,11 +849,9 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </button>
                 </div>
 
-                <div className="bg-[#060b18] border border-slate-800 rounded-xl p-4">
+                <div className="bg-[#040814] border border-blue-950/70 rounded-xl p-4">
                   <svg viewBox="0 0 400 220" className="w-full h-52" role="img" aria-label="Ray refraction diagram">
-                    {/* Lower denser/secondary medium */}
-                    <rect x="0" y="110" width="400" height="110" fill="#1e293b" opacity="0.65" />
-                    {/* Interface & Normal */}
+                    <rect x="0" y="110" width="400" height="110" fill="#0f2347" opacity="0.7" />
                     <line x1="0" y1="110" x2="400" y2="110" stroke="#64748b" strokeWidth="2" />
                     <line x1="200" y1="10" x2="200" y2="210" stroke="#475569" strokeDasharray="4 4" strokeWidth="1.5" />
 
@@ -690,7 +867,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       return (
                         <>
                           <line x1={ix} y1={iy} x2="200" y2="110" stroke="#38bdf8" strokeWidth="3" />
-                          <line x1="200" y1="110" x2={rx} y2={ry} stroke="#818cf8" strokeWidth="2" strokeDasharray="5 3" />
+                          <line x1="200" y1="110" x2={rx} y2={ry} stroke="#fbbf24" strokeWidth="2" strokeDasharray="5 3" />
                           {!opticsResult.totalInternalReflection && (
                             <line x1="200" y1="110" x2={tx} y2={ty} stroke="#34d399" strokeWidth="3" />
                           )}
@@ -701,16 +878,16 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 mt-4">
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Incident Angle</p>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Incident Angle</p>
                     <p className="text-lg font-bold font-mono text-sky-300">{opticsResult.incidentDeg}°</p>
                   </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Reflected Angle</p>
-                    <p className="text-lg font-bold font-mono text-indigo-300">{opticsResult.reflectedDeg}°</p>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Reflected Angle</p>
+                    <p className="text-lg font-bold font-mono text-amber-300">{opticsResult.reflectedDeg}°</p>
                   </div>
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
-                    <p className="text-xs text-slate-400">Refracted Angle</p>
+                  <div className="bg-[#0b1426] border border-blue-950/60 rounded-xl p-3">
+                    <p className="text-xs text-sky-200/75">Refracted Angle</p>
                     <p className="text-lg font-bold font-mono text-emerald-400">
                       {opticsResult.totalInternalReflection ? 'TIR (Reflected)' : `${opticsResult.refractedDeg}°`}
                     </p>
@@ -719,7 +896,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
               </div>
 
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                <h3 className="text-sm font-semibold text-[#0b1426]">Optical Medium Controls</h3>
+                <h3 className="text-sm font-semibold text-slate-950">Optical Medium Controls</h3>
                 <div>
                   <label htmlFor="inc-angle" className="flex justify-between text-sm font-medium text-slate-700 mb-1">
                     <span>Incident Angle (θ₁)</span>
@@ -790,7 +967,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 type="button"
                 onClick={() => setChemExp(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  chemExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-[#0b1426]'
+                  chemExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 {item.label}
@@ -800,22 +977,29 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
           {chemExp === 'titration' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6">
-                <div className="flex items-center justify-between gap-4 mb-4">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                   <div>
                     <h2 className="text-lg font-bold">HCl + NaOH Acid–Base Titration</h2>
-                    <p className="text-xs text-slate-400">HCl (aq) + NaOH (aq) → NaCl (aq) + H₂O (l)</p>
+                    <p className="text-xs text-sky-200/75">HCl (aq) + NaOH (aq) → NaCl (aq) + H₂O (l)</p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setTitrationActive(true);
-                        onRecordLabRun('chemistry-ph-scale', 'Chemistry: Acid-Base Titration');
+                        onRecordLabRun('chemistry-titration', 'Chemistry: Acid-Base Titration');
                       }}
                       className="px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-500 rounded-lg cursor-pointer"
                     >
                       Start Experiment
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBaseMl((v) => Math.min(100, v + 5))}
+                      className="px-3 py-2 text-xs font-semibold bg-sky-700 hover:bg-sky-600 rounded-lg cursor-pointer"
+                    >
+                      +5 mL NaOH
                     </button>
                     <button
                       type="button"
@@ -825,54 +1009,72 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                         setAcidMolarity(0.1);
                         setBaseMolarity(0.1);
                       }}
-                      className="px-3 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
+                      className="px-3 py-2 text-xs font-medium bg-[#13203b] hover:bg-[#1e3056] rounded-lg cursor-pointer"
                     >
                       Reset
                     </button>
                   </div>
                 </div>
 
-                {/* Flask Visualization */}
-                <div className="bg-[#060b18] border border-slate-800 rounded-xl p-6 flex flex-col sm:flex-row items-center justify-around gap-6">
-                  <svg viewBox="0 0 180 200" className="w-40 h-44" role="img" aria-label="Titration flask">
-                    {/* Burette nozzle */}
-                    <rect x="85" y="6" width="10" height="44" rx="2" fill="#475569" />
-                    {titrationActive && <circle cx="90" cy="64" r="3" fill="#38bdf8" />}
-                    {/* Flask outline */}
-                    <path
-                      d="M72 78 L72 105 L32 178 Q28 188 40 188 L140 188 Q152 188 148 178 L108 105 L108 78 Z"
-                      fill="#0f172a"
-                      stroke="#94a3b8"
-                      strokeWidth="3"
-                    />
-                    {/* Liquid fill */}
-                    <path
-                      d="M46 154 L134 154 L146 178 Q149 185 138 185 L42 185 Q31 185 34 178 Z"
-                      fill={chemResult.indicatorHex}
-                      opacity="0.88"
-                    />
-                  </svg>
+                {/* Flask + Live Titration Curve */}
+                <div className="bg-[#040814] border border-blue-950/70 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-12 items-center gap-4">
+                  <div className="sm:col-span-4 flex justify-center">
+                    <svg viewBox="0 0 180 200" className="w-36 h-40" role="img" aria-label="Titration flask">
+                      <rect x="85" y="6" width="10" height="44" rx="2" fill="#64748b" />
+                      {titrationActive && <circle cx="90" cy="64" r="3" fill="#38bdf8" />}
+                      <path
+                        d="M72 78 L72 105 L32 178 Q28 188 40 188 L140 188 Q152 188 148 178 L108 105 L108 78 Z"
+                        fill="#0b1426"
+                        stroke="#94a3b8"
+                        strokeWidth="3"
+                      />
+                      <path
+                        d="M46 154 L134 154 L146 178 Q149 185 138 185 L42 185 Q31 185 34 178 Z"
+                        fill={chemResult.indicatorHex}
+                        opacity="0.88"
+                      />
+                    </svg>
+                  </div>
 
-                  <div className="space-y-3 text-center sm:text-left">
+                  <div className="sm:col-span-4 space-y-2.5 text-center sm:text-left">
                     <div>
-                      <p className="text-xs text-slate-400">Solution pH</p>
+                      <p className="text-xs text-sky-200/75">Solution pH</p>
                       <p className="text-4xl font-bold font-mono tabular-nums text-white" data-testid="chem-ph-value">
                         {chemResult.pH.toFixed(2)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Classification</p>
+                      <p className="text-xs text-sky-200/75">Classification</p>
                       <p className="text-base font-semibold text-sky-300">{chemResult.classification}</p>
                     </div>
-                    <p className="text-xs font-mono text-slate-400">
-                      pOH: {chemResult.pOH.toFixed(2)} · Total Vol: {chemResult.totalVolumeMl} mL
+                    <p className="text-xs font-mono text-sky-200/75">
+                      pOH: {chemResult.pOH.toFixed(2)} · Vol: {chemResult.totalVolumeMl} mL
                     </p>
+                  </div>
+
+                  {/* Live Titration Curve SVG */}
+                  <div className="sm:col-span-4 bg-[#0b1426] border border-blue-950/60 rounded-lg p-2.5">
+                    <p className="text-[10px] font-mono text-sky-300 mb-1">Titration Curve (pH vs NaOH mL)</p>
+                    <svg viewBox="0 0 230 140" className="w-full h-28" aria-label="Titration pH curve">
+                      <line x1="22" y1="18" x2="22" y2="122" stroke="#475569" strokeWidth="1.2" />
+                      <line x1="22" y1="122" x2="218" y2="122" stroke="#475569" strokeWidth="1.2" />
+                      <line x1="22" y1={122 - (7 / 14) * 104} x2="218" y2={122 - (7 / 14) * 104} stroke="#10b981" strokeDasharray="3 3" strokeWidth="1" />
+                      <path d={titrationCurvePoints} fill="none" stroke="#38bdf8" strokeWidth="2.5" />
+                      <circle
+                        cx={22 + (baseMl / 100) * 196}
+                        cy={122 - (chemResult.pH / 14) * 104}
+                        r="4.5"
+                        fill="#f59e0b"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
                   </div>
                 </div>
               </div>
 
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                <h3 className="text-sm font-semibold text-[#0b1426]">Reagent Volume &amp; Molarity</h3>
+                <h3 className="text-sm font-semibold text-slate-950">Reagent Volume &amp; Molarity</h3>
                 <div>
                   <label htmlFor="acid-vol" className="flex justify-between text-sm font-medium text-slate-700 mb-1">
                     <span>Acid Volume (HCl)</span>
@@ -885,7 +1087,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     max={100}
                     value={acidMl}
                     onChange={(e) => setAcidMl(Number(e.target.value))}
-                    className="w-full accent-red-600"
+                    className="w-full accent-blue-600"
                   />
                 </div>
                 <div>
@@ -900,7 +1102,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     max={100}
                     value={baseMl}
                     onChange={(e) => setBaseMl(Number(e.target.value))}
-                    className="w-full accent-blue-600"
+                    className="w-full accent-sky-600"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -936,8 +1138,8 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 pt-3 border-t border-slate-100 leading-relaxed">
-                  <strong>Observation:</strong> When moles of H⁺ equal moles of OH⁻, universal indicator turns emerald
-                  green at exact neutrality (pH 7.00).
+                  <strong>Observation:</strong> Watch the S-shaped titration curve climb steeply past the equivalence
+                  point when moles of H⁺ equal moles of OH⁻ (pH 7.00).
                 </p>
               </div>
             </div>
@@ -947,7 +1149,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[#0b1426]">Universal pH Scale Explorer (0–14)</h2>
+                  <h2 className="text-lg font-bold text-slate-950">Universal pH Scale Explorer (0–14)</h2>
                   <p className="text-sm text-slate-600">Select a common substance or drag the pH slider.</p>
                 </div>
                 <div
@@ -975,7 +1177,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       setSelectedPHValue(sample.ph);
                       onRecordLabRun('chemistry-ph-scale', 'Chemistry: pH Scale');
                     }}
-                    className="px-3.5 py-2 rounded-lg border border-slate-200 hover:border-blue-500 text-xs font-medium text-[#0b1426] cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg border border-slate-200 hover:border-blue-500 text-xs font-medium text-slate-950 cursor-pointer"
                   >
                     {sample.name} ({sample.ph})
                   </button>
@@ -994,7 +1196,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   step={0.1}
                   value={selectedPHValue}
                   onChange={(e) => setSelectedPHValue(Number(e.target.value))}
-                  className="w-full accent-indigo-600"
+                  className="w-full accent-blue-600"
                 />
                 <div className="h-3 rounded-full mt-2 bg-gradient-to-r from-red-600 via-green-600 to-purple-700" />
               </div>
@@ -1004,7 +1206,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
           {chemExp === 'reactions' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-lg font-bold text-[#0b1426]">Chemical Reaction Demonstrations</h2>
+                <h2 className="text-lg font-bold text-slate-950">Chemical Reaction Demonstrations</h2>
                 <button
                   type="button"
                   onClick={() => {
@@ -1048,8 +1250,8 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       selectedReaction === r.id ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white'
                     }`}
                   >
-                    <p className="text-sm font-bold text-[#0b1426]">{r.title}</p>
-                    <p className="text-xs font-mono text-indigo-700 mt-2">{r.eq}</p>
+                    <p className="text-sm font-bold text-slate-950">{r.title}</p>
+                    <p className="text-xs font-mono text-blue-800 mt-2">{r.eq}</p>
                     {reactionStarted && selectedReaction === r.id && (
                       <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 mt-3">
                         Observed: {r.obs}
@@ -1077,7 +1279,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 type="button"
                 onClick={() => setBioExp(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  bioExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-[#0b1426]'
+                  bioExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 {item.label}
@@ -1087,11 +1289,11 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
           {bioExp === 'microscope' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6 flex flex-col items-center">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6 flex flex-col items-center">
                 <div className="w-full flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-lg font-bold">Optical Microscope Eyepiece</h2>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-sky-200/75">
                       Total Magnification: <span className="font-mono text-emerald-300">{totalMagnification}×</span>
                     </p>
                   </div>
@@ -1106,7 +1308,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
                 {/* Circular Microscope Field of View */}
                 <div
-                  className="w-64 h-64 rounded-full border-4 border-slate-700 overflow-hidden relative flex items-center justify-center bg-slate-950 shadow-inner"
+                  className="w-64 h-64 rounded-full border-4 border-blue-950 overflow-hidden relative flex items-center justify-center bg-[#040814] shadow-inner"
                   style={{
                     filter: `blur(${focusBlurPx.toFixed(1)}px) brightness(${0.5 + lightIntensity / 150})`,
                   }}
@@ -1135,7 +1337,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     {specimen === 'stomata' && (
                       <>
                         <ellipse cx="100" cy="100" rx="28" ry="42" fill="#4ade80" fillOpacity="0.35" stroke="#22c55e" strokeWidth="3" />
-                        <ellipse cx="100" cy="100" rx="9" ry="24" fill="#060b18" stroke="#86efac" strokeWidth="2" />
+                        <ellipse cx="100" cy="100" rx="9" ry="24" fill="#040814" stroke="#86efac" strokeWidth="2" />
                       </>
                     )}
                     {specimen === 'blood' && (
@@ -1157,13 +1359,13 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </svg>
                 </div>
 
-                <p className="text-xs text-slate-300 mt-4">
+                <p className="text-xs text-sky-200/80 mt-4">
                   Focus clarity: {focusBlurPx < 1.0 ? 'Sharp in focus' : 'Adjust fine focus near 85% to sharpen image'}
                 </p>
               </div>
 
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                <h3 className="text-sm font-semibold text-[#0b1426]">Microscope Stage Controls</h3>
+                <h3 className="text-sm font-semibold text-slate-950">Microscope Stage Controls</h3>
                 <div>
                   <label htmlFor="specimen-sel" className="block text-sm font-medium text-slate-700 mb-1">
                     Slide Specimen
@@ -1224,7 +1426,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     max={100}
                     value={lightIntensity}
                     onChange={(e) => setLightIntensity(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-sky-600"
                   />
                 </div>
               </div>
@@ -1234,7 +1436,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
           {bioExp === 'cell' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white border border-slate-200 rounded-2xl p-6">
               <div className="lg:col-span-6 space-y-3">
-                <h2 className="text-lg font-bold text-[#0b1426]">Click an Organelle to Inspect</h2>
+                <h2 className="text-lg font-bold text-slate-950">Click an Organelle to Inspect</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {[
                     { id: 'nucleus' as const, name: 'Nucleus' },
@@ -1261,10 +1463,10 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   ))}
                 </div>
               </div>
-              <div className="lg:col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-5">
+              <div className="lg:col-span-6 bg-[#f8fafc] border border-slate-200 rounded-xl p-5">
                 {selectedOrganelle === 'nucleus' && (
                   <>
-                    <h3 className="text-base font-bold text-[#0b1426]">Nucleus — Genetic Control Center</h3>
+                    <h3 className="text-base font-bold text-slate-950">Nucleus — Genetic Control Center</h3>
                     <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                       Surrounded by a double nuclear envelope with pores, the nucleus stores chromosomal DNA and
                       coordinates transcription into mRNA.
@@ -1273,7 +1475,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 )}
                 {selectedOrganelle === 'mitochondria' && (
                   <>
-                    <h3 className="text-base font-bold text-[#0b1426]">Mitochondrion — ATP Powerhouse</h3>
+                    <h3 className="text-base font-bold text-slate-950">Mitochondrion — ATP Powerhouse</h3>
                     <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                       Site of aerobic cellular respiration (Krebs cycle &amp; oxidative phosphorylation), converting
                       glucose derivatives into usable ATP energy.
@@ -1282,7 +1484,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 )}
                 {selectedOrganelle === 'chloroplast' && (
                   <>
-                    <h3 className="text-base font-bold text-[#0b1426]">Chloroplast — Photosynthesis</h3>
+                    <h3 className="text-base font-bold text-slate-950">Chloroplast — Photosynthesis</h3>
                     <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                       Found in plant cells; chlorophyll inside thylakoid grana captures light energy to convert CO₂ and
                       water into glucose and oxygen.
@@ -1291,7 +1493,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 )}
                 {selectedOrganelle === 'vacuole' && (
                   <>
-                    <h3 className="text-base font-bold text-[#0b1426]">Central Vacuole — Turgor &amp; Storage</h3>
+                    <h3 className="text-base font-bold text-slate-950">Central Vacuole — Turgor &amp; Storage</h3>
                     <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                       Maintains osmotic turgor pressure against the plant cell wall while storing water, ions, and
                       solutes.
@@ -1300,7 +1502,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 )}
                 {selectedOrganelle === 'membrane' && (
                   <>
-                    <h3 className="text-base font-bold text-[#0b1426]">Plasma Membrane — Selective Barrier</h3>
+                    <h3 className="text-base font-bold text-slate-950">Plasma Membrane — Selective Barrier</h3>
                     <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                       Phospholipid bilayer embedded with channel proteins regulating osmosis, active transport, and cell
                       signaling.
@@ -1315,7 +1517,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[#0b1426]">Human Physiology &amp; Organ Systems</h2>
+                  <h2 className="text-lg font-bold text-slate-950">Human Physiology &amp; Organ Systems</h2>
                   <p className="text-sm text-slate-600">Select an organ system and adjust heart rate to observe cardiac output.</p>
                 </div>
                 <div className="font-mono text-sm font-semibold text-blue-700">
@@ -1340,7 +1542,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       selectedOrgan === organ.id ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200'
                     }`}
                   >
-                    <p className="text-sm font-bold text-[#0b1426]">{organ.title}</p>
+                    <p className="text-sm font-bold text-slate-950">{organ.title}</p>
                     <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{organ.note}</p>
                   </button>
                 ))}
@@ -1357,7 +1559,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   max={160}
                   value={heartRateBpm}
                   onChange={(e) => setHeartRateBpm(Number(e.target.value))}
-                  className="w-full accent-rose-600"
+                  className="w-full accent-blue-600"
                 />
               </div>
             </div>
@@ -1372,13 +1574,14 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             {[
               { id: 'html' as const, label: 'HTML / CSS Playground' },
               { id: 'python' as const, label: 'Python Programming Runner' },
+              { id: 'algorithm' as const, label: 'Binary Search Visualizer' },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setCsExp(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  csExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-[#0b1426]'
+                  csExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 {item.label}
@@ -1386,11 +1589,11 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             ))}
           </div>
 
-          {csExp === 'html' ? (
+          {csExp === 'html' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
-                  <label htmlFor="html-editor" className="text-sm font-bold text-[#0b1426]">
+                  <label htmlFor="html-editor" className="text-sm font-bold text-slate-950">
                     HTML &amp; CSS Editor
                   </label>
                   <button
@@ -1409,25 +1612,27 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   value={htmlCode}
                   onChange={(e) => setHtmlCode(e.target.value)}
                   rows={12}
-                  className="w-full font-mono text-xs bg-slate-950 text-slate-100 rounded-xl p-4 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full font-mono text-xs bg-[#040814] text-slate-100 rounded-xl p-4 border border-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col">
-                <p className="text-sm font-bold text-[#0b1426] mb-3">Live Sandboxed Browser Output</p>
+                <p className="text-sm font-bold text-slate-950 mb-3">Live Sandboxed Browser Output</p>
                 <iframe
                   title="HTML Playground Preview"
                   sandbox="allow-scripts"
                   srcDoc={renderedHtml}
-                  className="w-full flex-1 min-h-[260px] rounded-xl border border-slate-200 bg-slate-50"
+                  className="w-full flex-1 min-h-[260px] rounded-xl border border-slate-200 bg-[#f8fafc]"
                 />
               </div>
             </div>
-          ) : (
+          )}
+
+          {csExp === 'python' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
-                  <label htmlFor="python-editor" className="text-sm font-bold text-[#0b1426]">
+                  <label htmlFor="python-editor" className="text-sm font-bold text-slate-950">
                     Python Exercise Editor
                   </label>
                   <button
@@ -1440,7 +1645,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                         setPythonOutput([`Error: ${err instanceof Error ? err.message : 'Check syntax'}`]);
                       }
                     }}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
                   >
                     Run Python
                   </button>
@@ -1450,16 +1655,139 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   value={pythonCode}
                   onChange={(e) => setPythonCode(e.target.value)}
                   rows={10}
-                  className="w-full font-mono text-xs bg-slate-950 text-slate-100 rounded-xl p-4 border border-slate-800"
+                  className="w-full font-mono text-xs bg-[#040814] text-slate-100 rounded-xl p-4 border border-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
-              <div className="bg-[#0b1426] text-white rounded-2xl p-5 flex flex-col">
+              <div className="bg-[#070d1f] text-white rounded-2xl p-5 flex flex-col">
                 <p className="text-sm font-bold mb-3">Simulated Python Console Output</p>
-                <div className="flex-1 bg-[#060b18] border border-slate-800 rounded-xl p-4 font-mono text-xs text-emerald-300 space-y-1.5 overflow-auto">
+                <div
+                  data-testid="python-console-output"
+                  className="flex-1 bg-[#040814] border border-blue-950/70 rounded-xl p-4 font-mono text-xs text-emerald-300 space-y-1.5 overflow-auto"
+                >
                   {pythonOutput.map((line, i) => (
                     <div key={i}>{line}</div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {csExp === 'algorithm' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-[#070d1f] text-white rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold">Binary Search O(log n) Stepper</h2>
+                    <p className="text-xs text-sky-200/75">Click any sorted array element or pick a target to trace mid-point halving.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRecordLabRun('cs-algorithm', 'CS: Binary Search Visualizer')}
+                    className="px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-500 rounded-lg cursor-pointer"
+                  >
+                    Record Experiment
+                  </button>
+                </div>
+
+                {(() => {
+                  const activeStep =
+                    searchTrace.steps[Math.min(searchStepIdx, Math.max(0, searchTrace.steps.length - 1))];
+                  return (
+                    <>
+                      <div className="grid grid-cols-4 sm:grid-cols-11 gap-2">
+                        {BINARY_SEARCH_ARRAY.map((val, idx) => {
+                          const inWindow = activeStep ? idx >= activeStep.low && idx <= activeStep.high : false;
+                          const isMid = activeStep?.mid === idx;
+                          const isFound = activeStep?.status === 'found' && isMid;
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() => {
+                                setSearchTarget(val);
+                                setSearchStepIdx(0);
+                              }}
+                              className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                                isFound
+                                  ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                                  : isMid
+                                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                                    : inWindow
+                                      ? 'bg-blue-600/25 border-blue-500/60 text-white'
+                                      : 'bg-[#040814] border-slate-800 text-slate-500'
+                              }`}
+                            >
+                              <span className="block text-[10px] font-mono text-slate-400">[{idx}]</span>
+                              <span className="block text-sm font-bold font-mono">{val}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#040814] border border-blue-950/70 rounded-xl p-4">
+                        {activeStep ? (
+                          <p className="text-xs font-mono text-sky-200">
+                            Step {activeStep.step}/{searchTrace.steps.length}: low={activeStep.low}, mid={activeStep.mid} ({activeStep.midVal}), high={activeStep.high} →{' '}
+                            <strong className={activeStep.status === 'found' ? 'text-emerald-300' : 'text-amber-300'}>
+                              {activeStep.status === 'found'
+                                ? `FOUND ${searchTarget} at index ${activeStep.mid}`
+                                : activeStep.status === 'go-right'
+                                  ? 'Target > mid, search right half'
+                                  : 'Target < mid, search left half'}
+                            </strong>
+                          </p>
+                        ) : (
+                          <p className="text-xs font-mono text-amber-300">Target {searchTarget} not found in array.</p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={searchStepIdx <= 0}
+                            onClick={() => setSearchStepIdx((i) => Math.max(0, i - 1))}
+                            className="px-3 py-1.5 text-xs font-semibold bg-[#13203b] disabled:opacity-40 rounded-lg cursor-pointer"
+                          >
+                            Prev
+                          </button>
+                          <button
+                            type="button"
+                            disabled={searchStepIdx >= searchTrace.steps.length - 1}
+                            onClick={() => setSearchStepIdx((i) => Math.min(searchTrace.steps.length - 1, i + 1))}
+                            className="px-3 py-1.5 text-xs font-semibold bg-blue-600 disabled:opacity-40 rounded-lg cursor-pointer"
+                          >
+                            Next Step
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                <h3 className="text-sm font-semibold text-slate-950">Target &amp; Complexity</h3>
+                <div>
+                  <label htmlFor="search-target" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Search Target Value
+                  </label>
+                  <select
+                    id="search-target"
+                    value={searchTarget}
+                    onChange={(e) => {
+                      setSearchTarget(Number(e.target.value));
+                      setSearchStepIdx(0);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    {BINARY_SEARCH_ARRAY.map((v) => (
+                      <option key={v} value={v}>{v}</option>
+                    ))}
+                    <option value={50}>50 (Not in array)</option>
+                  </select>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1.5 text-xs">
+                  <p>Binary Search Steps: <strong className="font-mono text-blue-700">{searchTrace.binarySteps}</strong></p>
+                  <p>Linear Search Steps: <strong className="font-mono text-slate-800">{searchTrace.linearSteps}</strong></p>
                 </div>
               </div>
             </div>
@@ -1481,7 +1809,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 type="button"
                 onClick={() => setElecExp(item.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  elecExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-[#0b1426]'
+                  elecExp === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 {item.label}
@@ -1491,7 +1819,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
 
           {elecExp === 'led' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-[#0b1426] text-white rounded-2xl p-6 flex flex-col justify-between">
+              <div className="lg:col-span-7 bg-[#070d1f] text-white rounded-2xl p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold">LED Current-Limiting Circuit</h2>
                   <button
@@ -1503,27 +1831,26 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   </button>
                 </div>
 
-                <div className="bg-[#060b18] border border-slate-800 rounded-xl p-6 flex items-center justify-around gap-6">
+                <div className="bg-[#040814] border border-blue-950/70 rounded-xl p-6 flex items-center justify-around gap-6">
                   <div className="flex flex-col items-center">
                     <div
+                      data-testid="led-bulb-visual"
                       className="w-16 h-16 rounded-full border-2 border-white/20 transition-all"
                       style={{
                         backgroundColor:
                           ledResult.status === 'off'
                             ? '#1e293b'
-                            : ledResult.status === 'overcurrent'
-                              ? '#ef4444'
-                              : '#38bdf8',
-                        opacity: ledResult.status === 'off' ? 0.5 : 0.4 + ledResult.brightnessRatio * 0.6,
+                            : ledActiveHex,
+                        opacity: ledResult.status === 'off' ? 0.5 : 0.45 + ledResult.brightnessRatio * 0.55,
                         boxShadow:
                           ledResult.status === 'off'
                             ? 'none'
-                            : `0 0 ${Math.round(ledResult.brightnessRatio * 28)}px ${
-                                ledResult.status === 'overcurrent' ? '#ef4444' : '#38bdf8'
+                            : `0 0 ${Math.round(ledResult.brightnessRatio * 30)}px ${
+                                ledResult.status === 'overcurrent' ? '#ef4444' : ledActiveHex
                               }`,
                       }}
                     />
-                    <span className="text-xs font-mono text-slate-300 mt-3">
+                    <span className="text-xs font-mono text-sky-200/80 mt-3">
                       {ledResult.status === 'off' && 'LED OFF (< Forward V)'}
                       {ledResult.status === 'optimal' && 'OPTIMAL BRIGHTNESS'}
                       {ledResult.status === 'overcurrent' && 'OVERCURRENT (> 25 mA)'}
@@ -1535,12 +1862,12 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                       LED Current:{' '}
                       <strong className="font-mono text-emerald-300">{ledResult.currentMa} mA</strong>
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-sky-200/75">
                       Recommended min resistor (20 mA):{' '}
                       <strong className="font-mono text-white">{ledResult.recommendedMinOhms} Ω</strong>
                     </p>
                     {ledResult.status === 'overcurrent' && (
-                      <p className="inline-flex items-center gap-1.5 text-xs text-red-300">
+                      <p className="inline-flex items-center gap-1.5 text-xs text-amber-300">
                         <AlertTriangle className="w-4 h-4" />
                         Increase resistance to protect the LED!
                       </p>
@@ -1594,7 +1921,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     step={10}
                     value={ledResistorOhms}
                     onChange={(e) => setLedResistorOhms(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-sky-600"
                   />
                 </div>
               </div>
@@ -1605,23 +1932,39 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[#0b1426]">4-Band Resistor Color Code Calculator</h2>
+                  <h2 className="text-lg font-bold text-slate-950">4-Band Resistor Color Code Calculator</h2>
                   <p className="text-sm text-slate-600">Select bands to decode resistance value instantly.</p>
                 </div>
-                <div className="px-4 py-2.5 rounded-xl bg-[#0b1426] text-white font-mono text-lg font-bold">
-                  {formattedBandResistance} {tolerance}
+                <div className="flex items-center gap-3">
+                  <div className="px-4 py-2.5 rounded-xl bg-[#070d1f] text-white font-mono text-lg font-bold">
+                    {formattedBandResistance} {tolerance}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRecordLabRun('electronics-resistor', 'Electronics: Resistor Color Code')}
+                    className="px-3.5 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl cursor-pointer"
+                  >
+                    Record Experiment
+                  </button>
                 </div>
               </div>
 
               {/* Painted Resistor SVG */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 flex justify-center">
+              <div className="bg-[#f8fafc] border border-slate-200 rounded-xl p-6 flex justify-center">
                 <svg viewBox="0 0 360 90" className="w-full max-w-md h-20" role="img" aria-label="4-band resistor">
                   <line x1="20" y1="45" x2="340" y2="45" stroke="#94a3b8" strokeWidth="6" />
                   <rect x="85" y="20" width="190" height="50" rx="12" fill="#e2c799" stroke="#b08d57" strokeWidth="2" />
                   <rect x="112" y="20" width="16" height="50" fill={BAND_COLORS[band1].hex} />
                   <rect x="145" y="20" width="16" height="50" fill={BAND_COLORS[band2].hex} />
                   <rect x="178" y="20" width="16" height="50" fill={BAND_COLORS[bandMult].hex} />
-                  <rect x="232" y="20" width="16" height="50" fill="#ca8a04" />
+                  <rect
+                    data-testid="resistor-band-4"
+                    x="232"
+                    y="20"
+                    width="16"
+                    height="50"
+                    fill={TOLERANCE_HEX[tolerance] ?? '#ca8a04'}
+                  />
                 </svg>
               </div>
 
@@ -1686,10 +2029,10 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[#0b1426]">Series vs. Parallel Resistor Network</h2>
+                  <h2 className="text-lg font-bold text-slate-950">Series vs. Parallel Resistor Network</h2>
                   <p className="text-sm text-slate-600">Compare equivalent resistance and branch current.</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setNetworkMode('series')}
@@ -1708,6 +2051,13 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                   >
                     Parallel (R₁ ∥ R₂)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onRecordLabRun('electronics-network', 'Electronics: Resistor Network')}
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#070d1f] text-white hover:bg-[#13203b] cursor-pointer"
+                  >
+                    Record Experiment
+                  </button>
                 </div>
               </div>
 
@@ -1724,7 +2074,7 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                     <span>Resistor R₂</span>
                     <span className="font-mono">{r2Val} Ω</span>
                   </label>
-                  <input id="net-r2" type="range" min={10} max={1000} step={10} value={r2Val} onChange={(e) => setR2Val(Number(e.target.value))} className="w-full accent-indigo-600" />
+                  <input id="net-r2" type="range" min={10} max={1000} step={10} value={r2Val} onChange={(e) => setR2Val(Number(e.target.value))} className="w-full accent-sky-600" />
                 </div>
                 <div>
                   <label htmlFor="net-v" className="flex justify-between text-sm font-medium mb-1">
@@ -1735,10 +2085,10 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#f8fafc] border border-slate-200 rounded-xl p-4">
                 <div>
                   <p className="text-xs text-slate-500">Equivalent Resistance</p>
-                  <p className="text-xl font-bold font-mono text-[#0b1426]">{networkResult.equivalentOhms} Ω</p>
+                  <p className="text-xl font-bold font-mono text-slate-950">{networkResult.equivalentOhms} Ω</p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Total Current</p>
@@ -1746,12 +2096,23 @@ export function VirtualLabsView({ initialDomain = 'physics', completedLabIds, on
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Total Power</p>
-                  <p className="text-xl font-bold font-mono text-indigo-700">{networkResult.totalPowerMw} mW</p>
+                  <p className="text-xl font-bold font-mono text-sky-700">{networkResult.totalPowerMw} mW</p>
                 </div>
               </div>
             </div>
           )}
         </div>
+      )}
+
+      {/* ENGLISH STUDIO */}
+      {domain === 'english' && (
+        <EnglishLab
+          englishExp={englishExp}
+          setEnglishExp={setEnglishExp}
+          precisText={precisText}
+          setPrecisText={setPrecisText}
+          onRecordLabRun={onRecordLabRun}
+        />
       )}
     </div>
   );

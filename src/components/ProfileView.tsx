@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, RotateCcw } from 'lucide-react';
 import type { StudentProfile } from '../types';
 import { getInitials } from '../utils/calculations';
 
@@ -7,11 +7,12 @@ interface ProfileViewProps {
   profile: StudentProfile;
   availableSubjects: string[];
   onSaveProfile: (profile: StudentProfile) => void;
+  onResetProgress: () => void;
 }
 
-const AVATAR_COLORS = ['#2563eb', '#4f46e5', '#0284c7', '#059669', '#7c3aed', '#0b1426'];
+const AVATAR_COLORS = ['#2563eb', '#0284c7', '#4f46e5', '#059669', '#d97706', '#070d1f'];
 
-export function ProfileView({ profile, availableSubjects, onSaveProfile }: ProfileViewProps) {
+export function ProfileView({ profile, availableSubjects, onSaveProfile, onResetProgress }: ProfileViewProps) {
   const [name, setName] = useState(profile.name);
   const [educationLevel, setEducationLevel] = useState(profile.educationLevel);
   const [institution, setInstitution] = useState(profile.institution);
@@ -22,6 +23,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
   const [interests, setInterests] = useState<string[]>(profile.subjectsOfInterest);
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const toggleInterest = (subject: string) => {
     setInterests((prev) => (prev.includes(subject) ? prev.filter((s) => s !== subject) : [...prev, subject]));
@@ -37,6 +39,10 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
       setError('Please enter your school or junior college name.');
       return;
     }
+    if (!Number.isFinite(dailyTarget) || dailyTarget < 15 || dailyTarget > 360) {
+      setError('Daily study target must be between 15 and 360 minutes.');
+      return;
+    }
     setError('');
     onSaveProfile({
       name: name.trim(),
@@ -46,7 +52,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
       subjectsOfInterest: interests,
       learningGoals: learningGoals.trim() || 'Stay consistent with daily lessons and virtual labs.',
       avatarColor,
-      dailyStudyTargetMinutes: Math.max(15, Math.min(360, dailyTarget)),
+      dailyStudyTargetMinutes: Math.round(dailyTarget),
     });
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 3000);
@@ -62,14 +68,14 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
           {getInitials(name)}
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1426]">Student Profile</h1>
+          <h1 className="text-2xl font-bold text-slate-950">Student Profile</h1>
           <p className="text-sm text-slate-600">
             Stored locally in your browser. Personalizes your dashboard, goals, and study recommendations.
           </p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+      <form onSubmit={handleSubmit} className="bg-white border border-stone-200 rounded-2xl p-6 space-y-5">
         {error && (
           <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5">
             {error}
@@ -92,7 +98,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
+              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
             />
           </div>
           <div>
@@ -103,7 +109,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
               id="profile-level"
               value={educationLevel}
               onChange={(e) => setEducationLevel(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl bg-white"
             >
               <option value="Telangana Inter 1st Year (TSBIE)">Telangana Inter 1st Year (TSBIE)</option>
               <option value="Telangana Inter 2nd Year (TSBIE)">Telangana Inter 2nd Year (TSBIE)</option>
@@ -124,7 +130,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
               type="text"
               value={institution}
               onChange={(e) => setInstitution(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
+              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
             />
           </div>
           <div>
@@ -135,7 +141,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
               id="profile-stream"
               value={stream}
               onChange={(e) => setStream(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl bg-white"
             >
               <option value="MPC (Mathematics, Physics, Chemistry)">MPC (Mathematics, Physics, Chemistry)</option>
               <option value="BiPC (Biology, Physics, Chemistry)">BiPC (Biology, Physics, Chemistry)</option>
@@ -154,9 +160,9 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
               type="number"
               min={15}
               max={360}
-              value={dailyTarget}
-              onChange={(e) => setDailyTarget(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
+              value={Number.isNaN(dailyTarget) ? '' : dailyTarget}
+              onChange={(e) => setDailyTarget(e.target.value === '' ? NaN : Number(e.target.value))}
+              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
             />
           </div>
           <div>
@@ -169,7 +175,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
                   aria-label={`Select color ${hex}`}
                   onClick={() => setAvatarColor(hex)}
                   className={`w-8 h-8 rounded-full border-2 cursor-pointer ${
-                    avatarColor === hex ? 'border-slate-900 scale-110' : 'border-transparent'
+                    avatarColor === hex ? 'border-slate-950 scale-110' : 'border-transparent'
                   }`}
                   style={{ backgroundColor: hex }}
                 />
@@ -190,7 +196,7 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
                   onClick={() => toggleInterest(sub)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                     selected
-                      ? 'bg-[#0b1426] text-white border-[#0b1426]'
+                      ? 'bg-[#070d1f] text-white border-[#070d1f]'
                       : 'bg-white text-slate-700 border-slate-300 hover:border-blue-400'
                   }`}
                 >
@@ -214,7 +220,41 @@ export function ProfileView({ profile, availableSubjects, onSaveProfile }: Profi
           />
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div>
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Study Progress</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-600">Reset streak, lessons, labs &amp; quizzes to 0?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetProgress();
+                    setConfirmReset(false);
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
             className="px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl cursor-pointer"

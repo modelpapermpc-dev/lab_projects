@@ -48,13 +48,16 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
       setError('Please select a deadline date.');
       return;
     }
+    const safeMinutes = Number.isFinite(estimatedMinutes)
+      ? Math.max(5, Math.min(240, Math.round(estimatedMinutes)))
+      : 30;
     onAddTask({
       id: `task-${Date.now()}`,
       title: title.trim(),
       subject,
       dueDate,
       dueTime,
-      estimatedMinutes: Math.max(5, estimatedMinutes),
+      estimatedMinutes: safeMinutes,
       priority: 'normal',
       completed: false,
       reminderEnabled,
@@ -67,7 +70,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1426]">Personal Study Planner</h1>
+          <h1 className="text-2xl font-bold text-slate-950">Personal Study Planner</h1>
           <p className="text-sm text-slate-600 mt-1">
             Schedule Inter 1st &amp; 2nd Year revision tasks, set deadlines, and manage in-app reminders.
           </p>
@@ -77,7 +80,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
             type="button"
             onClick={() => setViewMode('daily')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-              viewMode === 'daily' ? 'bg-white text-[#0b1426] shadow-sm' : 'text-slate-600'
+              viewMode === 'daily' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'
             }`}
           >
             Today View
@@ -86,7 +89,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
             type="button"
             onClick={() => setViewMode('weekly')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-              viewMode === 'weekly' ? 'bg-white text-[#0b1426] shadow-sm' : 'text-slate-600'
+              viewMode === 'weekly' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600'
             }`}
           >
             Weekly / All
@@ -110,8 +113,8 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Add Task Form */}
         <form onSubmit={handleCreate} className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit">
-          <h2 className="text-lg font-bold text-[#0b1426]">Add Study Task</h2>
-          {error && <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{error}</p>}
+          <h2 className="text-lg font-bold text-slate-950">Add Study Task</h2>
+          {error && <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{error}</p>}
           <div>
             <label htmlFor="task-title" className="block text-xs font-semibold text-slate-700 mb-1">
               Task Title
@@ -190,7 +193,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
               type="checkbox"
               checked={reminderEnabled}
               onChange={(e) => setReminderEnabled(e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-slate-300 accent-blue-600"
             />
             <span>Show in-app study reminder when due</span>
           </label>
@@ -207,7 +210,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
         {/* Task List */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#0b1426]">
+            <h2 className="text-lg font-bold text-slate-950">
               {viewMode === 'daily' ? 'Today’s Tasks' : 'All Scheduled Tasks'}
             </h2>
             <span className="text-xs font-mono text-slate-500">
@@ -239,7 +242,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
                   <div className="flex-1 min-w-0">
                     <p
                       className={`text-sm font-semibold ${
-                        task.completed ? 'line-through text-slate-400' : 'text-[#0b1426]'
+                        task.completed ? 'line-through text-slate-400' : 'text-slate-950'
                       }`}
                     >
                       {task.title}
@@ -252,7 +255,7 @@ export function PlannerView({ tasks, subjects, onAddTask, onToggleTask, onDelete
                     type="button"
                     onClick={() => onDeleteTask(task.id)}
                     aria-label={`Delete task "${task.title}"`}
-                    className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

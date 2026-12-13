@@ -49,17 +49,17 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#0b1426] text-slate-200 border-r border-slate-800">
-        <div className="px-6 py-5 border-b border-slate-800/80 flex items-center justify-between">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#070d1f] text-slate-200 border-r border-blue-950/60">
+        <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between">
           <button
             type="button"
             onClick={() => handleNav('landing')}
             className="text-left cursor-pointer group"
           >
-            <span className="block text-lg font-bold tracking-tight text-white font-display group-hover:text-blue-300 transition-colors">
-              EDUNOVA AI
+            <span className="block text-lg font-bold tracking-tight text-white font-display group-hover:text-sky-300 transition-colors">
+              EDUNOVA <span className="text-sky-400">AI</span>
             </span>
           </button>
         </div>
@@ -68,7 +68,7 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
           <button
             type="button"
             onClick={() => handleNav('landing')}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
           >
             <Home className="w-4 h-4 shrink-0" />
             <span>Home</span>
@@ -84,8 +84,8 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
                 onClick={() => handleNav(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                    ? 'bg-gradient-to-r from-blue-600 to-sky-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -95,11 +95,11 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800/80">
+        <div className="p-4 border-t border-white/10">
           <button
             type="button"
             onClick={() => handleNav('profile')}
-            className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+            className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-white/10 transition-colors text-left cursor-pointer"
           >
             <div
               className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
@@ -116,18 +116,18 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
       </aside>
 
       {/* Mobile Top Header (compact) */}
-      <header className="lg:hidden sticky top-0 z-30 bg-[#0b1426] text-white border-b border-slate-800 px-4 py-2.5 flex items-center justify-between gap-4">
+      <header className="lg:hidden sticky top-0 z-30 bg-[#070d1f] text-white border-b border-blue-950/60 px-4 py-2.5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            className="p-2 rounded-lg text-slate-200 hover:bg-slate-800 cursor-pointer shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="p-2 rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           <span className="text-sm font-bold font-display truncate">
-            EDUNOVA AI <span className="font-normal text-slate-300">· {activeLabel}</span>
+            EDUNOVA <span className="text-sky-400">AI</span> <span className="font-normal text-slate-300">· {activeLabel}</span>
           </span>
         </div>
 
@@ -144,12 +144,12 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
 
       {/* Mobile Collapsible Full Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-[61px] bottom-[62px] z-40 bg-[#0b1426] text-slate-200 p-4 overflow-y-auto border-t border-slate-800">
+        <div className="lg:hidden fixed inset-x-0 top-[61px] bottom-[62px] z-40 bg-[#070d1f] text-slate-200 p-4 overflow-y-auto border-t border-white/10">
           <nav aria-label="Mobile menu" className="space-y-1">
             <button
               type="button"
               onClick={() => handleNav('landing')}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/10 cursor-pointer"
             >
               <Home className="w-4 h-4 shrink-0" />
               <span>Home</span>
@@ -163,7 +163,7 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
                   type="button"
                   onClick={() => handleNav(item.id)}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                    isActive ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                    isActive ? 'bg-gradient-to-r from-blue-600 to-sky-600 text-white' : 'text-slate-300 hover:bg-white/10'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -181,14 +181,14 @@ export function WorkspaceShell({ activeSection, onSelectSection, profile, childr
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <span className="font-medium text-slate-700">EDUNOVA AI</span>
             <span aria-hidden="true">/</span>
-            <span className="font-semibold text-[#0b1426]">{activeLabel}</span>
+            <span className="font-semibold text-slate-950">{activeLabel}</span>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => handleNav('tutor')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-600 hover:from-blue-500 hover:to-sky-500 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Ask AI Tutor</span>

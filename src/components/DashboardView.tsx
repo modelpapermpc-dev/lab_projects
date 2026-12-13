@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  BookText,
+  Calculator,
   CalendarDays,
   CheckCircle2,
   Circle,
@@ -15,11 +17,17 @@ import {
 } from 'lucide-react';
 import { getTodayIso, MOTIVATIONAL_QUOTES } from '../data/seedData';
 import type { ActivityLogEntry, AppSection, EdunovaState } from '../types';
-import { computeDashboardStats, getInitials } from '../utils/calculations';
+import {
+  computeDashboardStats,
+  countPracticedLabDomains,
+  formatLocalDateIso,
+  getInitials,
+} from '../utils/calculations';
+import type { LabDomain } from './VirtualLabsView';
 
 interface DashboardViewProps {
   state: EdunovaState;
-  onNavigate: (section: AppSection, labTab?: 'physics' | 'chemistry' | 'biology' | 'cs' | 'electronics') => void;
+  onNavigate: (section: AppSection, labTab?: LabDomain) => void;
   onOpenNote: (noteId: string) => void;
   onToggleTask: (taskId: string) => void;
   onOpenSubjectTopic: (subjectId: string) => void;
@@ -45,6 +53,10 @@ export function DashboardView({
   const stats = useMemo(
     () => computeDashboardStats(state.subjects, state.tasks, state.quizHistory, state.activityLog, todayIso),
     [state.subjects, state.tasks, state.quizHistory, state.activityLog, todayIso]
+  );
+  const practicedLabsCount = useMemo(
+    () => countPracticedLabDomains(state.labsCompletedIds),
+    [state.labsCompletedIds]
   );
 
   // Find next pending topic for Continue Learning card
@@ -86,7 +98,7 @@ export function DashboardView({
     for (let offset = -6; offset <= 0; offset += 1) {
       const d = new Date();
       d.setDate(d.getDate() + offset);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = formatLocalDateIso(d);
       days.push(
         byDate.get(iso) ?? {
           date: iso,
@@ -109,22 +121,22 @@ export function DashboardView({
   return (
     <div className="space-y-8">
       {/* Personalized Greeting Banner */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#0b1426] via-[#13203b] to-[#1e1b4b] text-white p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-sm">
+      <section className="rounded-2xl bg-gradient-to-br from-[#070d1f] via-[#0f172a] to-[#1e3a8a] text-white p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-sm">
         <div className="flex items-start sm:items-center gap-4">
           <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center text-lg font-bold text-white shrink-0 shadow-md"
+            className="w-14 h-14 rounded-2xl flex items-center justify-center text-lg font-bold text-white shrink-0 shadow-md border border-white/15"
             style={{ backgroundColor: state.profile.avatarColor || '#2563eb' }}
           >
             {getInitials(state.profile.name)}
           </div>
           <div>
-            <p className="text-xs font-medium text-blue-300 mb-1">
+            <p className="text-xs font-medium text-sky-300 mb-1">
               {state.profile.educationLevel} · {state.profile.stream}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white headline-balance">
               {getTimeGreeting()}, {state.profile.name} 👋
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 mt-1">
+            <p className="text-sm sm:text-base text-sky-100/85 mt-1">
               Ready to learn something new today?
             </p>
           </div>
@@ -133,18 +145,18 @@ export function DashboardView({
         {/* Today's Study Goal Card */}
         <div className="lg:w-72 rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-4 shrink-0">
           <div className="flex items-center justify-between text-xs mb-2">
-            <span className="font-medium text-blue-200">Today’s Study Goal</span>
+            <span className="font-medium text-sky-200">Today’s Study Goal</span>
             <span className="font-mono tabular-nums font-semibold text-white">
               {todayMinutes} / {state.profile.dailyStudyTargetMinutes} min
             </span>
           </div>
-          <div className="h-2.5 w-full rounded-full bg-slate-900/60 overflow-hidden">
+          <div className="h-2.5 w-full rounded-full bg-black/40 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-blue-400 to-violet-400 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-300 transition-all duration-500"
               style={{ width: `${goalPct}%` }}
             />
           </div>
-          <p className="text-xs text-slate-300 mt-2">
+          <p className="text-xs text-sky-100/85 mt-2">
             {goalPct >= 100 ? 'Daily target reached!' : `${goalPct}% of your daily study target completed`}
           </p>
         </div>
@@ -160,7 +172,7 @@ export function DashboardView({
             </div>
             {nextPendingTopic ? (
               <>
-                <h2 className="text-lg font-bold text-[#0b1426] leading-snug">
+                <h2 className="text-lg font-bold text-slate-950 leading-snug">
                   {nextPendingTopic.topic.title}
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
@@ -170,7 +182,7 @@ export function DashboardView({
                 <div className="mt-4">
                   <div className="flex justify-between text-xs text-slate-500 mb-1">
                     <span>Syllabus progress</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#0b1426]">{lessonPct}%</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-950">{lessonPct}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                     <div
@@ -194,13 +206,13 @@ export function DashboardView({
           </button>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between hover:border-indigo-400 hover:-translate-y-0.5 transition-all">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between hover:border-sky-400 hover:-translate-y-0.5 transition-all">
           <div>
             <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-semibold text-indigo-700">Ask AI Tutor</span>
-              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span className="text-xs font-semibold text-sky-700">Ask AI Tutor</span>
+              <Sparkles className="w-4 h-4 text-sky-600" />
             </div>
-            <h2 className="text-lg font-bold text-[#0b1426] leading-snug">
+            <h2 className="text-lg font-bold text-slate-950 leading-snug">
               Stuck on a formula or concept?
             </h2>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
@@ -210,7 +222,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('tutor')}
-            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer"
+            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0b1426] hover:bg-[#13203b] rounded-xl transition-colors cursor-pointer"
           >
             <span>Open AI Tutor</span>
             <ArrowRight className="w-4 h-4" />
@@ -223,20 +235,20 @@ export function DashboardView({
               <span className="text-xs font-semibold text-blue-700">Explore Virtual Labs</span>
               <FlaskConical className="w-4 h-4 text-blue-600" />
             </div>
-            <h2 className="text-lg font-bold text-[#0b1426] leading-snug">
-              Run interactive science practicals
+            <h2 className="text-lg font-bold text-slate-950 leading-snug">
+              Run interactive subject practicals
             </h2>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-              Experiment with Ohm’s Law, Simple Pendulum, Acid–Base pH, Microscopy, Coding &amp; LED circuits.
+              Experiment with Maths plotters, Ohm’s Law, Titration curves, Microscopy, Binary Search &amp; English Studio.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('labs', 'physics')}
-            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0b1426] bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            onClick={() => onNavigate('labs', 'math')}
+            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-950 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors cursor-pointer"
           >
             <span>Enter Virtual Lab</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 text-blue-700" />
           </button>
         </div>
       </section>
@@ -245,7 +257,7 @@ export function DashboardView({
       <section aria-label="Study metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs font-medium text-slate-500">Total Subjects</p>
-          <p className="text-3xl font-bold text-[#0b1426] font-mono tabular-nums mt-2" data-testid="stat-total-subjects">
+          <p className="text-3xl font-bold text-slate-950 font-mono tabular-nums mt-2" data-testid="stat-total-subjects">
             {stats.totalSubjects}
           </p>
           <p className="text-xs text-slate-500 mt-1.5">Active Inter tracks</p>
@@ -261,7 +273,7 @@ export function DashboardView({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs font-medium text-slate-500">Pending Lessons</p>
-          <p className="text-3xl font-bold text-indigo-700 font-mono tabular-nums mt-2" data-testid="stat-pending-lessons">
+          <p className="text-3xl font-bold text-sky-700 font-mono tabular-nums mt-2" data-testid="stat-pending-lessons">
             {stats.pendingLessons}
           </p>
           <p className="text-xs text-slate-500 mt-1.5">{stats.pendingTasksCount} planner tasks open</p>
@@ -283,7 +295,7 @@ export function DashboardView({
         <section className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6">
           <div className="flex items-center justify-between gap-4 mb-6">
             <div>
-              <h2 className="text-lg font-semibold text-[#0b1426]">Learning Progress</h2>
+              <h2 className="text-lg font-semibold text-slate-950">Learning Progress</h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Daily study minutes logged across lessons, labs, and quizzes
               </p>
@@ -300,7 +312,7 @@ export function DashboardView({
           <div className="grid grid-cols-7 gap-3 items-end h-44 pt-4">
             {last7Days.map((day) => {
               const heightPct = Math.max(8, Math.round((day.minutesStudied / maxMinutes) * 100));
-              const weekdayLabel = new Date(`${day.date}T12:00:00Z`).toLocaleDateString('en-US', {
+              const weekdayLabel = new Date(`${day.date}T12:00:00`).toLocaleDateString('en-US', {
                 weekday: 'short',
               });
               const isToday = day.date === todayIso;
@@ -312,13 +324,13 @@ export function DashboardView({
                   <div className="w-full max-w-[44px] flex-1 flex items-end bg-slate-100 rounded-lg overflow-hidden">
                     <div
                       className={`w-full rounded-t-lg transition-all duration-500 ${
-                        isToday ? 'bg-indigo-600' : 'bg-blue-600'
+                        isToday ? 'bg-blue-600' : 'bg-sky-400'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`${day.date}: ${day.minutesStudied} minutes`}
                     />
                   </div>
-                  <span className={`text-xs ${isToday ? 'font-semibold text-[#0b1426]' : 'text-slate-500'}`}>
+                  <span className={`text-xs ${isToday ? 'font-semibold text-slate-950' : 'text-slate-500'}`}>
                     {weekdayLabel}
                   </span>
                 </div>
@@ -330,24 +342,24 @@ export function DashboardView({
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
-              <p className="text-xs font-semibold text-indigo-700">Daily Motivational Quote</p>
+              <p className="text-xs font-semibold text-blue-700">Daily Motivational Quote</p>
               <button
                 type="button"
                 onClick={() => setQuoteIdx((prev) => prev + 1)}
                 aria-label="Next motivational quote"
-                className="p-1.5 rounded-lg text-slate-500 hover:text-[#0b1426] hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-950 hover:bg-slate-100 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
-            <blockquote className="text-base font-medium text-[#0b1426] leading-relaxed">
+            <blockquote className="text-base font-medium text-slate-950 leading-relaxed">
               “{quote.quote}”
             </blockquote>
             <p className="text-xs text-slate-500 mt-3">— {quote.author}</p>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Labs practiced: <strong className="text-[#0b1426] font-mono">{state.labsCompletedIds.length}/5</strong></span>
+            <span>Labs practiced: <strong className="text-slate-950 font-mono">{practicedLabsCount}/7</strong></span>
             <button
               type="button"
               onClick={() => onNavigate('profile')}
@@ -359,13 +371,13 @@ export function DashboardView({
         </section>
       </div>
 
-      {/* Quick Access to 5 Virtual Labs */}
+      {/* Quick Access to All 7 Virtual Labs */}
       <section className="bg-white border border-slate-200 rounded-2xl p-6">
         <div className="flex items-center justify-between gap-4 mb-5">
           <div>
-            <h2 className="text-lg font-semibold text-[#0b1426]">Virtual Laboratory Benches</h2>
+            <h2 className="text-lg font-semibold text-slate-950">Virtual Laboratory Benches (7 Subjects)</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Tap any lab to launch interactive simulations immediately
+              Tap any subject lab to launch interactive simulations immediately
             </p>
           </div>
           <button
@@ -377,13 +389,15 @@ export function DashboardView({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { id: 'physics' as const, label: 'Physics Lab', desc: "Ohm's Law & Pendulum", icon: Zap },
-            { id: 'chemistry' as const, label: 'Chemistry Lab', desc: 'Titration & pH Scale', icon: FlaskConical },
+            { id: 'math' as const, label: 'Mathematics Lab', desc: 'Quadratics & 2×2 Matrices', icon: Calculator },
+            { id: 'physics' as const, label: 'Physics Lab', desc: "Ohm's I–V Curve & Pendulum", icon: Zap },
+            { id: 'chemistry' as const, label: 'Chemistry Lab', desc: 'Titration Curve & pH Scale', icon: FlaskConical },
             { id: 'biology' as const, label: 'Biology Lab', desc: 'Microscope & Anatomy', icon: Microscope },
-            { id: 'cs' as const, label: 'Computer Science', desc: 'HTML & Python Runner', icon: Cpu },
+            { id: 'cs' as const, label: 'Computer Science', desc: 'HTML, Python & Binary Search', icon: Cpu },
             { id: 'electronics' as const, label: 'Electronics Lab', desc: 'LED & Resistor Network', icon: Zap },
+            { id: 'english' as const, label: 'English Studio', desc: 'Active Voice & Précis Lab', icon: BookText },
           ].map((lab) => {
             const Icon = lab.icon;
             return (
@@ -393,8 +407,8 @@ export function DashboardView({
                 onClick={() => onNavigate('labs', lab.id)}
                 className="text-left p-4 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 transition-all hover:-translate-y-0.5 cursor-pointer group"
               >
-                <Icon className="w-5 h-5 text-blue-700 mb-2.5 group-hover:text-indigo-700" />
-                <p className="text-sm font-semibold text-[#0b1426]">{lab.label}</p>
+                <Icon className="w-5 h-5 text-blue-700 mb-2.5 group-hover:text-sky-600" />
+                <p className="text-sm font-semibold text-slate-950">{lab.label}</p>
                 <p className="text-xs text-slate-500 mt-0.5">{lab.desc}</p>
               </button>
             );
@@ -406,7 +420,7 @@ export function DashboardView({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="bg-white border border-slate-200 rounded-2xl p-6">
           <div className="flex items-center justify-between gap-4 mb-4">
-            <h2 className="text-lg font-semibold text-[#0b1426]">Recent Notes</h2>
+            <h2 className="text-lg font-semibold text-slate-950">Recent Notes</h2>
             <button
               type="button"
               onClick={() => onNavigate('notes')}
@@ -423,7 +437,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('notes')}
-                className="mt-3 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg cursor-pointer"
+                className="mt-3 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
               >
                 Create First Note
               </button>
@@ -435,10 +449,10 @@ export function DashboardView({
                   <button
                     type="button"
                     onClick={() => onOpenNote(note.id)}
-                    className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-slate-50 rounded-lg px-2 transition-colors cursor-pointer"
+                    className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-blue-50/40 rounded-lg px-2 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0b1426] truncate">{note.title}</p>
+                      <p className="text-sm font-semibold text-slate-950 truncate">{note.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {note.subject} · Updated {new Date(note.updatedAt).toLocaleDateString()}
                       </p>
@@ -453,7 +467,7 @@ export function DashboardView({
 
         <section className="bg-white border border-slate-200 rounded-2xl p-6">
           <div className="flex items-center justify-between gap-4 mb-4">
-            <h2 className="text-lg font-semibold text-[#0b1426]">Upcoming Study Tasks</h2>
+            <h2 className="text-lg font-semibold text-slate-950">Upcoming Study Tasks</h2>
             <button
               type="button"
               onClick={() => onNavigate('planner')}
@@ -470,7 +484,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('planner')}
-                className="mt-3 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg cursor-pointer"
+                className="mt-3 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
               >
                 Schedule New Task
               </button>
@@ -492,7 +506,7 @@ export function DashboardView({
                     )}
                   </button>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-[#0b1426] truncate">{task.title}</p>
+                    <p className="text-sm font-medium text-slate-950 truncate">{task.title}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {task.subject} · Due {task.dueDate} at {task.dueTime} · {task.estimatedMinutes} min
                     </p>

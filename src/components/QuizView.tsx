@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Play, RotateCcw, XCircle } from 'lucide-react';
 import { QUIZ_BANK } from '../data/seedData';
 import type { DifficultyLevel, QuizAttempt, QuizQuestion } from '../types';
@@ -30,8 +30,8 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
   }, [selectedSubject, selectedDifficulty]);
 
   const startQuiz = () => {
-    const pool = matchingPool.length > 0 ? matchingPool : QUIZ_BANK.slice(0, 5);
-    const chosen = pool.slice(0, 6);
+    if (matchingPool.length === 0) return;
+    const chosen = matchingPool.slice(0, 6);
     setActiveQuestions(chosen);
     setAnswers({});
     setSecondsLeft(chosen.length * 45);
@@ -57,17 +57,21 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
     });
   };
 
+  const submitRef = useRef(submitQuiz);
+  submitRef.current = submitQuiz;
+
   useEffect(() => {
     if (phase !== 'active') return;
-    if (secondsLeft <= 0) {
-      submitQuiz();
-      return;
-    }
     const timer = window.setInterval(() => {
-      setSecondsLeft((s) => s - 1);
+      setSecondsLeft((s) => Math.max(0, s - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === 'active' && secondsLeft <= 0) {
+      submitRef.current();
+    }
   }, [phase, secondsLeft]);
 
   const mins = Math.floor(secondsLeft / 60);
@@ -76,7 +80,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-2xl p-6">
-        <h1 className="text-2xl font-bold text-[#0b1426]">Quiz &amp; Exam Preparation</h1>
+        <h1 className="text-2xl font-bold text-slate-950">Quiz &amp; Exam Preparation</h1>
         <p className="text-sm text-slate-600 mt-1">
           Practice timed multiple-choice tests from the local question bank with instant grading and answer explanations.
         </p>
@@ -85,7 +89,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
       {phase === 'setup' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <h2 className="text-lg font-bold text-[#0b1426]">Configure Practice Quiz</h2>
+            <h2 className="text-lg font-bold text-slate-950">Configure Practice Quiz</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -125,17 +129,36 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-slate-700 flex items-center justify-between">
+            <div className="bg-[#f8fafc] border border-slate-200 rounded-xl p-4 text-sm text-slate-700 flex items-center justify-between">
               <span>
-                Questions ready: <strong className="font-mono text-[#0b1426]">{Math.min(6, matchingPool.length || 5)}</strong>
+                Questions ready: <strong className="font-mono text-slate-950">{Math.min(6, matchingPool.length)}</strong>
               </span>
               <span className="text-xs text-slate-500">45 seconds per question</span>
             </div>
 
+            {matchingPool.length === 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-amber-950">
+                  No questions match <strong>{selectedSubject}</strong> ({selectedDifficulty}) in the question bank yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubject('All');
+                    setSelectedDifficulty('all');
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 shrink-0 cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
+              disabled={matchingPool.length === 0}
               onClick={startQuiz}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>Start Timed Quiz</span>
@@ -143,15 +166,15 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
           </div>
 
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6">
-            <h2 className="text-lg font-bold text-[#0b1426] mb-4">Recent Quiz History</h2>
+            <h2 className="text-lg font-bold text-slate-950 mb-4">Recent Quiz History</h2>
             {quizHistory.length === 0 ? (
-              <p className="text-sm text-slate-500">No quizzes attempted yet.</p>
+              <p className="text-sm text-slate-500">No quizzes attempted yet. Start your first test to track scores!</p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {quizHistory.slice(0, 6).map((attempt) => (
                   <li key={attempt.id} className="py-3 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-[#0b1426]">{attempt.subject}</p>
+                      <p className="text-sm font-semibold text-slate-950">{attempt.subject}</p>
                       <p className="text-xs text-slate-500 capitalize">
                         {attempt.difficulty} · {new Date(attempt.completedAt).toLocaleDateString()}
                       </p>
@@ -174,7 +197,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
 
       {phase === 'active' && (
         <div className="space-y-5">
-          <div className="bg-[#0b1426] text-white rounded-2xl p-4 px-6 flex items-center justify-between">
+          <div className="bg-[#070d1f] text-white rounded-2xl p-4 px-6 flex items-center justify-between">
             <p className="text-sm font-semibold">
               {selectedSubject} · Answered {Object.keys(answers).length}/{activeQuestions.length}
             </p>
@@ -192,7 +215,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
                 <p className="text-xs text-slate-500">
                   Question {idx + 1} · {q.subject} · {q.yearLevel || q.difficulty}
                 </p>
-                <h3 className="text-base font-semibold text-[#0b1426]">{q.question}</h3>
+                <h3 className="text-base font-semibold text-slate-950">{q.question}</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   {q.options.map((opt, optIdx) => {
                     const selected = answers[q.id] === optIdx;
@@ -203,7 +226,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                         className={`text-left px-4 py-3 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
                           selected
-                            ? 'border-blue-600 bg-blue-50 text-blue-900 font-semibold'
+                            ? 'border-blue-600 bg-blue-50 text-blue-950 font-semibold'
                             : 'border-slate-200 hover:border-slate-300 text-slate-700'
                         }`}
                       >
@@ -237,9 +260,9 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
 
       {phase === 'results' && lastScore && (
         <div className="space-y-5">
-          <div className="bg-[#0b1426] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#070d1f] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs text-blue-300 font-medium">Quiz Completed</p>
+              <p className="text-xs text-sky-300 font-medium">Quiz Completed</p>
               <h2 className="text-3xl font-bold font-mono tabular-nums mt-1" data-testid="quiz-result-score">
                 {lastScore.score} / {lastScore.total} ({lastScore.percentage}%)
               </h2>
@@ -247,7 +270,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
             <button
               type="button"
               onClick={() => setPhase('setup')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#0b1426] bg-white hover:bg-blue-50 rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-white hover:bg-sky-50 rounded-xl cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Take Another Quiz</span>
@@ -261,7 +284,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
               return (
                 <div key={q.id} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-sm font-semibold text-[#0b1426]">
+                    <h3 className="text-sm font-semibold text-slate-950">
                       {idx + 1}. {q.question}
                     </h3>
                     {correct ? (
@@ -269,7 +292,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
                         <CheckCircle2 className="w-4 h-4" /> Correct
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 shrink-0">
                         <XCircle className="w-4 h-4" /> Incorrect
                       </span>
                     )}
@@ -278,7 +301,7 @@ export function QuizView({ subjects, quizHistory, onRecordQuizAttempt }: QuizVie
                     Your answer: <strong>{chosen !== undefined ? q.options[chosen] : 'Not answered'}</strong> · Correct
                     answer: <strong className="text-emerald-700">{q.options[q.correctIndex]}</strong>
                   </p>
-                  <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-xs text-slate-700 bg-[#f8fafc] border border-slate-200 rounded-lg p-3">
                     Explanation: {q.explanation}
                   </p>
                 </div>

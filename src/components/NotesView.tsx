@@ -88,6 +88,7 @@ export function NotesView({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 2.5 * 1024 * 1024) {
       setFormError('Please choose a PDF or text file under 2.5 MB for local browser storage.');
@@ -160,7 +161,7 @@ export function NotesView({
       {/* Header & Controls */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1426]">Smart Notes &amp; PDF Study Reader</h1>
+          <h1 className="text-2xl font-bold text-slate-950">Smart Notes &amp; PDF Study Reader</h1>
           <p className="text-sm text-slate-600 mt-1">
             Create, organize, search, bookmark, and read uploaded PDF study handouts locally.
           </p>
@@ -246,7 +247,7 @@ export function NotesView({
                       }}
                       className="text-left flex-1 min-w-0 cursor-pointer"
                     >
-                      <p className="text-sm font-semibold text-[#0b1426] truncate">{note.title}</p>
+                      <p className="text-sm font-semibold text-slate-950 truncate">{note.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {note.subject} · {new Date(note.updatedAt).toLocaleDateString()}
                         {note.attachmentName ? ' · PDF' : ''}
@@ -274,7 +275,7 @@ export function NotesView({
           {isEditing ? (
             <form onSubmit={handleSaveSubmit} className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#0b1426]">
+                <h2 className="text-lg font-bold text-slate-950">
                   {editingId ? 'Edit Study Note' : 'Create Study Note'}
                 </h2>
                 <button
@@ -287,7 +288,7 @@ export function NotesView({
               </div>
 
               {formError && (
-                <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5">
+                <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5">
                   {formError}
                 </p>
               )}
@@ -379,7 +380,7 @@ export function NotesView({
                   <p className="text-xs font-medium text-blue-700">
                     {activeNote.subject} · Last updated {new Date(activeNote.updatedAt).toLocaleString()}
                   </p>
-                  <h2 className="text-2xl font-bold text-[#0b1426] mt-1">{activeNote.title}</h2>
+                  <h2 className="text-2xl font-bold text-slate-950 mt-1">{activeNote.title}</h2>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -395,7 +396,7 @@ export function NotesView({
                     type="button"
                     onClick={() => onDeleteNote(activeNote.id)}
                     aria-label={`Delete note ${activeNote.title}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>
@@ -404,7 +405,7 @@ export function NotesView({
               </div>
 
               <div className="prose prose-slate max-w-none">
-                <div className="whitespace-pre-wrap text-sm sm:text-base text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-5">
+                <div className="whitespace-pre-wrap text-sm sm:text-base text-slate-700 leading-relaxed bg-[#f8fafc] border border-slate-200 rounded-xl p-5">
                   {activeNote.content}
                 </div>
               </div>
@@ -412,7 +413,7 @@ export function NotesView({
               {activeNote.attachmentDataUrl && activeNote.attachmentType === 'pdf' && (
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-[#0b1426]">
+                    <p className="text-xs font-semibold text-slate-950">
                       PDF Document Reader: {activeNote.attachmentName}
                     </p>
                     <a
@@ -439,7 +440,7 @@ export function NotesView({
           ) : (
             <div className="py-16 text-center">
               <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <h2 className="text-base font-semibold text-[#0b1426]">Select or create a study note</h2>
+              <h2 className="text-base font-semibold text-slate-950">Select or create a study note</h2>
               <p className="text-sm text-slate-500 mt-1">
                 All notes and PDFs are stored locally on your device.
               </p>

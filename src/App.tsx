@@ -20,7 +20,15 @@ import type {
   StudyTask,
   TutorMessage,
 } from './types';
-import { loadEdunovaState, recordTodayActivity, saveEdunovaState } from './utils/storage';
+import { createInitialState } from './data/seedData';
+import {
+  clearLabPreferences,
+  loadEdunovaState,
+  loadUiPreferences,
+  recordTodayActivity,
+  saveEdunovaState,
+  saveUiPreferences,
+} from './utils/storage';
 
 interface ToastMessage {
   id: number;
@@ -29,6 +37,7 @@ interface ToastMessage {
 
 export default function App() {
   const [state, setState] = useState<EdunovaState>(() => loadEdunovaState());
+  const [initialUiPrefs] = useState(() => loadUiPreferences());
   const [activeSection, setActiveSection] = useState<AppSection>(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return 'dashboard';
@@ -36,17 +45,26 @@ export default function App() {
     if (viewParam && ['landing', 'dashboard', 'tutor', 'labs', 'notes', 'subjects', 'quiz', 'planner', 'analytics', 'profile'].includes(viewParam)) {
       return viewParam;
     }
-    return 'landing';
+    return initialUiPrefs.activeSection;
   });
 
-  const [activeLabDomain, setActiveLabDomain] = useState<LabDomain>('physics');
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+  const [activeLabDomain, setActiveLabDomain] = useState<LabDomain>(() => initialUiPrefs.activeLabDomain);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => initialUiPrefs.selectedNoteId);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(() => initialUiPrefs.selectedSubjectId);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   useEffect(() => {
     saveEdunovaState(state);
   }, [state]);
+
+  useEffect(() => {
+    saveUiPreferences({
+      activeSection,
+      activeLabDomain,
+      selectedNoteId,
+      selectedSubjectId,
+    });
+  }, [activeSection, activeLabDomain, selectedNoteId, selectedSubjectId]);
 
   const showToast = (text: string) => {
     const id = Date.now();
@@ -103,7 +121,13 @@ export default function App() {
   };
 
   const handleToggleTopicComplete = (subjectId: string, chapterId: string, topicId: string) => {
-    let becameDone = false;
+    const targetSubject = state.subjects.find((s) => s.id === subjectId);
+    const targetTopic = targetSubject?.chapters
+      .find((c) => c.id === chapterId)
+      ?.topics.find((t) => t.id === topicId);
+    if (!targetTopic) return;
+    const becomingDone = !targetTopic.completed;
+
     setState((prev) => ({
       ...prev,
       subjects: prev.subjects.map((sub) =>
@@ -116,21 +140,21 @@ export default function App() {
                   ? ch
                   : {
                       ...ch,
-                      topics: ch.topics.map((tp) => {
-                        if (tp.id !== topicId) return tp;
-                        becameDone = !tp.completed;
-                        return { ...tp, completed: !tp.completed };
-                      }),
+                      topics: ch.topics.map((tp) =>
+                        tp.id === topicId ? { ...tp, completed: becomingDone } : tp
+                      ),
                     }
               ),
             }
       ),
-      activityLog: recordTodayActivity(prev.activityLog, {
-        minutesStudied: 15,
-        lessonsCompleted: 1,
-      }),
+      activityLog: becomingDone
+        ? recordTodayActivity(prev.activityLog, {
+            minutesStudied: 15,
+            lessonsCompleted: 1,
+          })
+        : prev.activityLog,
     }));
-    showToast(becameDone ? 'Lesson marked completed (+15m study logged)' : 'Lesson marked pending');
+    showToast(becomingDone ? 'Lesson marked completed (+15m study logged)' : 'Lesson marked pending');
   };
 
   const handleAddSubject = (name: string, code: string, description: string) => {
@@ -217,10 +241,17 @@ export default function App() {
   };
 
   const handleToggleTask = (taskId: string) => {
+    const target = state.tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const becomingDone = !target.completed;
     setState((prev) => ({
       ...prev,
-      tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
+      tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, completed: becomingDone } : t)),
+      activityLog: becomingDone
+        ? recordTodayActivity(prev.activityLog, { minutesStudied: 10 })
+        : prev.activityLog,
     }));
+    showToast(becomingDone ? 'Task completed (+10m study logged)' : 'Task marked pending');
   };
 
   const handleDeleteTask = (taskId: string) => {
@@ -234,6 +265,18 @@ export default function App() {
   const handleSaveProfile = (profile: StudentProfile) => {
     setState((prev) => ({ ...prev, profile }));
     showToast('Student profile updated.');
+  };
+
+  const handleResetProgress = () => {
+    const fresh = createInitialState();
+    clearLabPreferences();
+    setSelectedNoteId(null);
+    setSelectedSubjectId(null);
+    setState((prev) => ({
+      ...fresh,
+      profile: prev.profile,
+    }));
+    showToast('Study progress and streak reset to zero.');
   };
 
   const handleRecordLabRun = (labId: string, label: string) => {
@@ -293,6 +336,7 @@ export default function App() {
             <VirtualLabsView
               initialDomain={activeLabDomain}
               completedLabIds={state.labsCompletedIds}
+              onDomainChange={setActiveLabDomain}
               onRecordLabRun={handleRecordLabRun}
             />
           )}
@@ -354,6 +398,7 @@ export default function App() {
               profile={state.profile}
               availableSubjects={subjectNames}
               onSaveProfile={handleSaveProfile}
+              onResetProgress={handleResetProgress}
             />
           )}
         </WorkspaceShell>
@@ -368,7 +413,7 @@ export default function App() {
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="bg-[#0b1426] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 animate-fade-up"
+              className="bg-[#070d1f] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg border border-blue-900/60 animate-fade-up"
             >
               {toast.text}
             </div>

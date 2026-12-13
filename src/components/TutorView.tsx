@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Info, Send, Sparkles } from 'lucide-react';
 import type { DifficultyLevel, TutorMessage } from '../types';
 import { generateDemoTutorReply } from '../utils/tutorFallback';
@@ -26,6 +26,11 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
 
   const [geminiConnected, setGeminiConnected] = useState<boolean | null>(null);
   const [statusNote, setStatusNote] = useState('Checking AI tutor connection...');
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [history.length, loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +57,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
   }, []);
 
   const sendPrompt = async (customText?: string) => {
+    if (loading) return;
     const promptText = (customText ?? input).trim();
     if (!promptText) {
       setError('Please enter a question or pick a suggested question below.');
@@ -141,15 +147,15 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
       <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-[#0b1426] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
+            <h1 className="text-2xl font-bold text-slate-950 flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-blue-600" />
               <span>Nova AI Tutor</span>
             </h1>
             <p className="text-sm text-slate-600 mt-1">
               Clear explanations, worked steps, examples, summaries, and revision questions for Inter 1st &amp; 2nd Year.
             </p>
           </div>
-          <span className="text-xs font-medium text-slate-700 bg-slate-100 px-3 py-1.5 rounded-lg shrink-0">
+          <span className="text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg shrink-0">
             {geminiConnected ? 'Gemini Free-Tier Connected' : 'Offline Demo Mode'}
           </span>
         </div>
@@ -192,7 +198,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
                   type="button"
                   onClick={() => setLevel(lvl.id)}
                   className={`py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                    level === lvl.id ? 'bg-white text-[#0b1426] shadow-sm' : 'text-slate-600'
+                    level === lvl.id ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-950'
                   }`}
                 >
                   {lvl.label}
@@ -237,7 +243,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
                 }`}
               >
                 {msg.role === 'assistant' && (
-                  <p className="text-[11px] font-semibold text-indigo-700 mb-1">
+                  <p className="text-[11px] font-semibold text-blue-700 mb-1">
                     Nova Tutor · {msg.source === 'gemini' ? 'Gemini' : 'Demo Mode'}
                   </p>
                 )}
@@ -248,6 +254,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
           {loading && (
             <div className="text-xs text-slate-500 italic">Nova is preparing your explanation...</div>
           )}
+          <div ref={chatEndRef} />
         </div>
 
         {/* Suggested Questions */}
@@ -258,8 +265,9 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
               <button
                 key={q}
                 type="button"
+                disabled={loading}
                 onClick={() => sendPrompt(q)}
-                className="text-left px-3 py-1.5 rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 text-xs text-slate-700 cursor-pointer"
+                className="text-left px-3 py-1.5 rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 disabled:opacity-60 text-xs text-slate-700 cursor-pointer"
               >
                 {q}
               </button>
@@ -275,7 +283,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
           }}
           className="space-y-2"
         >
-          {error && <p className="text-xs text-red-700">{error}</p>}
+          {error && <p className="text-xs text-rose-700">{error}</p>}
           <div className="flex flex-col sm:flex-row gap-3">
             <label htmlFor="tutor-question" className="sr-only">
               Ask Nova AI Tutor a question
@@ -291,7 +299,7 @@ export function TutorView({ subjects, history, onAppendMessages }: TutorViewProp
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-xl whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl whitespace-nowrap cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>Ask Nova</span>

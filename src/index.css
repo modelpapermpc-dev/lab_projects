@@ -8,6 +8,9 @@
   --color-navy-900: #0b1426;
   --color-navy-800: #13203b;
   --color-navy-700: #1e3056;
+  --color-crimson-950: #0d0507;
+  --color-crimson-900: #16080c;
+  --color-crimson-800: #2b0b13;
 }
 
 @layer base {
