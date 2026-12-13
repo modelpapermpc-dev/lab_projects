@@ -1,0 +1,6 @@
+{
+  "name": "EDUNOVA AI",
+  "description": "Learn Anywhere. Experiment Everywhere. An interactive student learning platform with virtual science labs, smart notes, subject library, timed quizzes, study planner, progress analytics, and Nova AI Tutor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
