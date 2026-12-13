@@ -9,6 +9,7 @@ import {
   Circle,
   Cpu,
   FileText,
+  Flame,
   FlaskConical,
   Microscope,
   RefreshCw,
@@ -116,6 +117,7 @@ export function DashboardView({
   const todayMinutes = last7Days[last7Days.length - 1]?.minutesStudied ?? 0;
   const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(15, state.profile.dailyStudyTargetMinutes)) * 100));
   const lessonPct = stats.totalLessons > 0 ? Math.round((stats.completedLessons / stats.totalLessons) * 100) : 0;
+  const activeWeekDays = last7Days.filter((day) => day.minutesStudied > 0).length;
   const quote = MOTIVATIONAL_QUOTES[quoteIdx % MOTIVATIONAL_QUOTES.length];
 
   return (
@@ -143,7 +145,7 @@ export function DashboardView({
         </div>
 
         {/* Today's Study Goal Card */}
-        <div className="lg:w-72 rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-4 shrink-0">
+        <div className="lg:w-80 rounded-xl bg-white/10 backdrop-blur-sm border border-white/15 p-4 shrink-0">
           <div className="flex items-center justify-between text-xs mb-2">
             <span className="font-medium text-sky-200">Today’s Study Goal</span>
             <span className="font-mono tabular-nums font-semibold text-white">
@@ -156,9 +158,15 @@ export function DashboardView({
               style={{ width: `${goalPct}%` }}
             />
           </div>
-          <p className="text-xs text-sky-100/85 mt-2">
-            {goalPct >= 100 ? 'Daily target reached!' : `${goalPct}% of your daily study target completed`}
-          </p>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-xs text-sky-100/85">
+              {goalPct >= 100 ? 'Daily target reached!' : `${goalPct}% completed`}
+            </p>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+              <Flame className="w-4 h-4" />
+              <span className="font-mono tabular-nums">{stats.studyStreakDays} day streak</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -280,13 +288,24 @@ export function DashboardView({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs font-medium text-slate-500">Study Streak</p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-500">Study Streak</p>
+            <Flame className="w-4 h-4 text-amber-500" />
+          </div>
           <p className="text-3xl font-bold text-blue-700 font-mono tabular-nums mt-2" data-testid="stat-study-streak">
             {stats.studyStreakDays} {stats.studyStreakDays === 1 ? 'day' : 'days'}
           </p>
-          <p className="text-xs text-slate-500 mt-1.5">
-            Avg quiz score: <span className="font-mono tabular-nums font-semibold">{stats.averageQuizScore}%</span>
-          </p>
+          <div className="flex gap-1 mt-2" aria-label={`${activeWeekDays} active study days in the last 7 days`}>
+            {last7Days.map((day) => (
+              <span
+                key={day.date}
+                title={`${day.date}: ${day.minutesStudied} minutes`}
+                className={`h-2 flex-1 rounded-full ${
+                  day.minutesStudied > 0 ? 'bg-amber-400' : 'bg-slate-200'
+                }`}
+              />
+            ))}
+          </div>
         </div>
       </section>
 
